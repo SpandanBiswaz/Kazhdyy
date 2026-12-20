@@ -1,67 +1,73 @@
+<div align="center">
+
+<img src="site/favicon.png" width="76" alt="Kazhdyy Logo" />
+
 # Kazhdyy
 
-**Kazhdyy** (`com.kazhdyy.whiteboard`) — A lightweight, low-latency Android whiteboard & Class 10 NCERT study companion built for horizontal school smartboards (2–4 GB RAM) and mobile phones.
+*Lightweight Android whiteboard & Class 10 NCERT study companion built for horizontal school smartboards (2–4 GB RAM) and mobile phones.*
 
-> **`v3.1`** • **© Class X-C 2026-27** • Developed by **Spandan Biswas**
+<p align="center">
+  <a href="https://kazhdyy.pages.dev"><img src="https://img.shields.io/badge/Web-kazhdyy.pages.dev-3B82F6?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Website"></a>
+  <a href="https://github.com/SpandanBiswaz/Kazhdyy/releases/latest"><img src="https://img.shields.io/badge/Release-v3.1-2563EB?style=for-the-badge&logo=github" alt="Latest Version"></a>
+  <img src="https://img.shields.io/badge/Platform-Android_7.0%2B-14171D?style=for-the-badge&logo=android&logoColor=3B82F6" alt="Platform">
+  <img src="https://img.shields.io/badge/RAM-%3C_100_MB-14171D?style=for-the-badge&logo=databricks&logoColor=3B82F6" alt="RAM Budget">
+  <img src="https://img.shields.io/badge/Kotlin-100%25-14171D?style=for-the-badge&logo=kotlin&logoColor=3B82F6" alt="Kotlin">
+</p>
 
----
+### **[⬇ Download Latest APK](https://kazhdyy.pages.dev)** • **[📦 All Releases](https://github.com/SpandanBiswaz/Kazhdyy/releases)** • **[📋 Changelog (UPDATES.md)](UPDATES.md)**
 
-## Key Features
-
-### Subjects Hub (Home Screen)
-- Responsive obsidian-slate grid (`#111318`) with live stroke previews (`home_bg.jpg` backdrop at `0.65f` alpha).
-- Isolated per-subject storage (`filesDir/kazhdyy_boards/board_<id>.json`).
-- Real-time search, filters (`All`, `Recent`, `Starred`), and instant **Untitled** board creation.
-- **Automatic & Manual GitHub Release Update Checker:** Checks `SpandanBiswaz/Kazhdyy` releases silently in the background on every app launch — plus a manual **`Check for Updates`** button inside the About dialog — using only `HttpURLConnection` + `org.json.JSONObject` (zero extra networking libraries). Streams updates strictly in-app into app-private storage (`filesDir/updates/kazhdyy-vX.Y.apk`) with a live cobalt **progress bar (`0%–100%`)**, atomic `.part` → `.apk` rename, validated APK caching (showing **`Ready to restart (vX.Y)`** with a **`Restart`** button in About if dismissed), stale APK cleanup, and **`PackageInstaller.Session`** install with `MY_PACKAGE_REPLACED` auto-relaunch.
-
-### Smooth Two-Layer Canvas
-- Cached offscreen bitmap + live Bézier-smoothed ink for responsive writing on low-end smartboards.
-- **Pen / Highlighter / Eraser / Vanishing Laser Pointer** with a dedicated **Zoom & Move** tool across single-board docks, dual-board docks, and the Pen popover.
-- **Palm-to-Erase** for temporary quick-erasing without switching the active toolbar tool.
-- Instant **2-finger Undo / 3-finger Redo** (`< 220ms` quick tap) and **2-finger pinch-to-zoom** while writing.
-- **10-second dirty-flag atomic auto-save** via `AtomicFileStore.kt`.
-
-### True Independent Dual Board Mode
-- Split-screen two-board writing with mirrored mini toolbars.
-- Clean **stroke merging on exit** so work from both panes is preserved.
-
-### Attached NCERT & Local PDF Layer
-- Built-in **Class 10 NCERT chapter catalog** (Mathematics, Science, and full Social Science: History, Geography, Civics, Economics) plus local PDF picker (`ACTION_OPEN_DOCUMENT`).
-- Acts as a **pinned document card** sized to actual page aspect ratio with touch pass-through outside the card, **unified zoom/pan** (`TransformOrigin(0f, 0f)`), attached control strip, resize handle, **Draw / Pan** mode toggle, and **Custom Region Snip-to-Board** (drag any rectangle over a PDF page with `Snip`, `Full Page`, and `Cancel` pills). Snipped images preserve their true aspect ratio and zoom/pan seamlessly with whiteboard strokes.
-- Lazy single-page `PdfRenderer` caching using **`Bitmap.Config.ARGB_8888`** (required by Android's `PdfRenderer`), capped at **`1080×1440`** with deferred `.recycle()` to stay under **100 MB RAM**.
-
-### Compact Extra Tools Popover
-- Sleek 3-tab menu (`Geometry | Study | Board`):
-  - **Geometry:** Ruler, Protractor, Compass, Set Squares, Coordinate Axes & Graph Plotter.
-  - **Study:** Study Tape, Formula Stamps, Mini Calculator, Countdown Timer.
-  - **Board:** QuickShape (polygon-first snapping), speed-based Scratch-Out erase (`event.eventTime`, `>= 1.25f px/ms` tuned gate), and PNG/PDF Export.
+</div>
 
 ---
 
-## Build & Install (Windows CMD)
+## Core Features & Architecture
+
+| Area | Highlights |
+| :--- | :--- |
+| **Subjects Hub** | Isolated per-subject boards (`filesDir/kazhdyy_boards/`), live stroke previews, search/filters, and 10-second atomic auto-save. |
+| **Smart Inking & Gestures** | Low-latency Bézier smoothing, Pen/Highlighter/Laser, velocity-based scratch-out erase, palm-to-erase protection, and 2/3-finger Undo & Redo. |
+| **Class 10 NCERT PDFs** | Built-in Math, Science, and Social Science catalog, pinned PDF card with true zoom, zero-offset ink writing, and custom region snip-to-board. |
+| **Dual Board Split Mode** | Independent left and right split-screen whiteboards with mirrored toolbars and clean stroke merging on exit. |
+| **Classroom Tools** | Ruler, protractor, compass, graph plotter, QuickShape snapping, handwriting-to-text, study timer, calculator, and PNG/PDF export. |
+| **In-App Updates** | Background GitHub release checks, app-private APK streaming with progress bar (`0%–100%`), cached restart, and `PackageInstaller.Session`. |
+
+---
+
+## 🚀 Installation & Quick Start
+
+1. Visit **[kazhdyy.pages.dev](https://kazhdyy.pages.dev)** or download the latest release APK from **[GitHub Releases](https://github.com/SpandanBiswaz/Kazhdyy/releases/latest)**.
+2. Install the `.apk` on your Android device or school smartboard (allow *Install unknown apps* if prompted).
+3. Future updates download and install automatically right inside the app.
+
+<details>
+<summary><b>🛠️ Developer Build & Release Guide (Windows CMD)</b></summary>
 
 ```bat
+# Compile Kotlin & run unit tests
 .\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon
+
+# Assemble release APK
 .\gradlew.bat assembleRelease --no-daemon
+
+# Copy output for distribution
 copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v3.1.apk"
 ```
 
-- **Versioning Plan:** `v3` → `v3.1` → `v3.2` → … → `v3.9` → `v4.0`.
-- **Output APK:** `app/build/outputs/apk/release/app-release.apk` (copied locally as `kazhdyy-v3.1.apk` / `kazhdyy-vX.Y.apk`).
-- **Release APKs** are excluded from Git via `.gitignore` — distribute them via GitHub Releases.
+</details>
 
 ---
 
-## Repository Docs
+## 📚 Repository Documentation
 
-- [AGENTS.md](AGENTS.md) — Shared AI model handbook, `< 100 MB` RAM guardrails, architecture map, and documentation protocol.
-- [UPDATES.md](UPDATES.md) — User-facing changelog and version history (`v1.9` → `v3.1`).
-- [SELF.md](SELF.md) — Engineering diary documenting root causes, subtle invariants, and device-test watch items.
+- **[AGENTS.md](AGENTS.md)** — Shared AI engineering handbook, RAM guardrails (< 100 MB), architecture map, and documentation protocol.
+- **[UPDATES.md](UPDATES.md)** — User-facing changelog and complete version history (`v1.9` → `v3.1`).
+- **[SELF.md](SELF.md)** — Engineering diary documenting root causes, subtle invariants, and device test watch items.
+- **[site/](site/)** — Single-page landing website source (`index.html` + `favicon.png`) for `kazhdyy.pages.dev`.
 
 ---
 
-## Credits & Version
+<div align="center">
 
-- **Version:** `v3.1` (`versionName = "3.1"`, `versionCode = 12`)
-- **Copyright:** `© Class X-C 2026-27`
-- **Developer:** **Spandan Biswas**
+© Class X-C 2026–27 • Developed by **Spandan Biswas**
+
+</div>
