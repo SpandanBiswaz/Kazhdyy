@@ -30,3 +30,16 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - **Keep Gradle builds unblocked** — run `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` first for fast feedback before full `assembleRelease`.
 - **Keep `.apk` and signing keys out of Git** — release APKs go to GitHub Releases, never into commits.
 - **Never switch the active toolbar tool during Palm-to-Erase.**
+
+---
+
+## v2.2.1 Release Prep (2026-12-20)
+- **Changes made:**
+  - Bumped `app/build.gradle.kts` from `versionCode = 4` / `versionName = "2.2.0"` to `versionCode = 5` / `versionName = "2.2.1"`.
+  - Updated the About dialog label in `HomeScreen.kt` from `"v2.2"` to `"v2.2.1"` (verified `© Class X-C 2026-27`, `Developed by Spandan Biswas`, `Updates weekly`, `v2.2.1`).
+  - Added the mandatory GitHub Release rule under **Build & Release Workflow** in `AGENTS.md` (no APKs in git; copy to `Kazhdyy-universal.apk`; update docs; commit & push; publish GitHub Release with `gh` or print ready-to-paste release notes).
+- **Verification:**
+  - `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 5m 21s`, 26 actionable tasks).
+  - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 38s`, 50 actionable tasks).
+  - Copied `app\build\outputs\apk\release\app-release.apk` → `Kazhdyy-universal.apk`.
+- **Note:** `gh` CLI is not installed on this machine, so GitHub Release publishing uses the manual drag-and-drop fallback on `https://github.com/SpandanBiswaz/Kazhdyy/releases/new`.

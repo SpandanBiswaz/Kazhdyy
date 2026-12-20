@@ -10,6 +10,8 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 - Improved **speed-based scratch-out** gesture detection by fixing the timestamp clock (`event.eventTime`) and tuning the velocity gate (`>= 1.6f px/ms`).
 - Added a dedicated **Zoom/Pan** tool across all 3 `CenterToolDock` call sites (single board and dual board).
 - Added **2-finger pinch-to-zoom** while writing.
+- Bumped app version to **`2.2.1` (`versionCode = 5`)** and updated the About dialog label to **`v2.2.1`**.
+- Added mandatory GitHub Release workflow to `AGENTS.md`.
 
 ## v2.2
 - Fixed **Dual Board exit** stroke merge so strokes from both panes are preserved cleanly on exit.
