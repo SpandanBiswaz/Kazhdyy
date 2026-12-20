@@ -4,6 +4,13 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 
 ---
 
+## v3.1
+- **Fixed 3-Finger Redo Gesture:** Allowed staggered 2→3 finger chords to promote cleanly inside the chord window (`350ms` chord / `400ms` max tap duration / `48dp` slop), raised the 2-finger pinch start threshold (`18dp`) so micro-jiggles don't cancel 3-finger Redo, and ensured cancelled single-finger touches never push to the undo stack or wipe Redo history.
+- **Smooth 2-Finger Pinch-Resize on Snips (Zero Lag):** Snip drag and 2-finger pinch-resize now use a GPU-only transient `graphicsLayer` transform during the gesture and commit the final aspect-locked position/size to the ViewModel only on release, consuming touches so they don't fight board zoom/pan.
+- **About Dialog Immediate Cached Update Detection:** Opening **About** now scans `filesDir/updates/` on `Dispatchers.IO` and immediately shows **`Ready to restart (vX.Y)`** with a **`Restart`** button whenever a valid newer APK is cached — even before tapping **Check for Updates**.
+- **Selector Tool Can Select & Move the PDF Card:** With the **Selector** (or Lasso) tool active, the PDF card shows a subtle `#3B82F6` highlight border and can be dragged cleanly in world space without affecting **Draw** mode (0-offset ink) or **Pan** mode.
+- Bumped app version to **`3.1` (`versionCode = 12`)**, display label **`v3.1`**, APK **`kazhdyy-v3.1.apk`**, and synced `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
 ## v3
 - **Custom Region Snip Tool:** Tapping **`Snip`** on the PDF control strip lets you drag a freeform rectangle of any size directly over the PDF page (with a translucent dark dim, crisp `#3B82F6` border, and tiny **`Snip` / `Full Page` / `Cancel`** pills right beneath your selection).
 - **Unstretched, Zoomable Snips on Board:** Snipped diagrams save their true aspect ratio (`width / height`), spawn at a comfortable size (never stretched across the whole screen), and zoom & pan seamlessly with all whiteboard strokes while keeping aspect ratio locked during resizing.

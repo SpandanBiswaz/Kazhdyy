@@ -10,6 +10,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -115,6 +122,12 @@ fun PageItemsOverlayLayer(
                 var xf by remember(snip.id, snip.xFraction) { mutableFloatStateOf(snip.xFraction) }
                 var yf by remember(snip.id, snip.yFraction) { mutableFloatStateOf(snip.yFraction) }
                 var wf by remember(snip.id, snip.widthFraction) { mutableFloatStateOf(snip.widthFraction) }
+                // Transient GPU-only transform during 1-finger drag or 2-finger pinch-resize
+                // so the ViewModel is only updated once on gesture release (zero lag).
+                var transientScale by remember(snip.id) { mutableFloatStateOf(1f) }
+                var transientDx by remember(snip.id) { mutableFloatStateOf(0f) }
+                var transientDy by remember(snip.id) { mutableFloatStateOf(0f) }
+
                 val aspect = if (snip.aspectRatio > 0.05f && snip.aspectRatio < 20f) {
                     snip.aspectRatio
                 } else {
@@ -139,19 +152,66 @@ fun PageItemsOverlayLayer(
                         .offset {
                             IntOffset(screenX.roundToInt(), screenY.roundToInt())
                         }
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            translationX = transientDx
+                            translationY = transientDy
+                            scaleX = transientScale
+                            scaleY = transientScale
+                        }
                         .requiredSize(
                             width = with(density) { scaledWPx.toDp() },
                             height = with(density) { scaledHPx.toDp() },
                         )
                         .pointerInput(snip.id, containerW, containerH, safeZoomSnip) {
-                            detectDragGestures(
-                                onDrag = { change, drag ->
-                                    change.consume()
-                                    xf = (xf + drag.x / (containerW * safeZoomSnip)).coerceIn(-0.4f, 1.2f)
-                                    yf = (yf + drag.y / (containerH * safeZoomSnip)).coerceIn(-0.4f, 1.2f)
-                                },
-                                onDragEnd = { onMoveSnip(snip.id, xf, yf, wf) },
-                            )
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                var curScale = 1f
+                                var curDx = 0f
+                                var curDy = 0f
+                                var didTransform = false
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val pressedCount = event.changes.count { it.pressed }
+                                    if (pressedCount >= 1) {
+                                        val zoomChange = if (pressedCount >= 2) event.calculateZoom() else 1f
+                                        val panChange = event.calculatePan()
+                                        if (zoomChange != 1f || panChange.x != 0f || panChange.y != 0f) {
+                                            didTransform = true
+                                            val minScale = (0.10f / wf.coerceAtLeast(0.01f)).coerceAtLeast(0.25f)
+                                            val maxScale = (0.85f / wf.coerceAtLeast(0.01f)).coerceAtMost(4.0f)
+                                            val nextScale = (curScale * zoomChange).coerceIn(minScale, maxScale)
+                                            val scaleRatio = nextScale / curScale
+                                            if (pressedCount >= 2 && zoomChange != 1f) {
+                                                val centroid = event.calculateCentroid(useCurrent = true)
+                                                curDx = centroid.x - (centroid.x - curDx) * scaleRatio + panChange.x
+                                                curDy = centroid.y - (centroid.y - curDy) * scaleRatio + panChange.y
+                                            } else {
+                                                curDx += panChange.x
+                                                curDy += panChange.y
+                                            }
+                                            curScale = nextScale
+                                            transientScale = curScale
+                                            transientDx = curDx
+                                            transientDy = curDy
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                } while (event.changes.any { it.pressed })
+
+                                if (didTransform) {
+                                    val finalWf = (wf * curScale).coerceIn(0.10f, 0.85f)
+                                    val finalXf = (xf + curDx / (containerW * safeZoomSnip)).coerceIn(-0.4f, 1.2f)
+                                    val finalYf = (yf + curDy / (containerH * safeZoomSnip)).coerceIn(-0.4f, 1.2f)
+                                    xf = finalXf
+                                    yf = finalYf
+                                    wf = finalWf
+                                    transientScale = 1f
+                                    transientDx = 0f
+                                    transientDy = 0f
+                                    onMoveSnip(snip.id, finalXf, finalYf, finalWf)
+                                }
+                            }
                         },
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {

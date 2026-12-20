@@ -2,7 +2,7 @@
 
 **Kazhdyy** (`com.kazhdyy.whiteboard`) — A lightweight, low-latency Android whiteboard & Class 10 NCERT study companion built for horizontal school smartboards (2–4 GB RAM) and mobile phones.
 
-> **`v3`** • **© Class X-C 2026-27** • Developed by **Spandan Biswas**
+> **`v3.1`** • **© Class X-C 2026-27** • Developed by **Spandan Biswas**
 
 ---
 
@@ -43,11 +43,11 @@
 ```bat
 .\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon
 .\gradlew.bat assembleRelease --no-daemon
-copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v3.apk"
+copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v3.1.apk"
 ```
 
 - **Versioning Plan:** `v3` → `v3.1` → `v3.2` → … → `v3.9` → `v4.0`.
-- **Output APK:** `app/build/outputs/apk/release/app-release.apk` (copied locally as `kazhdyy-v3.apk` / `kazhdyy-vX.Y.apk`).
+- **Output APK:** `app/build/outputs/apk/release/app-release.apk` (copied locally as `kazhdyy-v3.1.apk` / `kazhdyy-vX.Y.apk`).
 - **Release APKs** are excluded from Git via `.gitignore` — distribute them via GitHub Releases.
 
 ---
@@ -55,13 +55,13 @@ copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v3.apk"
 ## Repository Docs
 
 - [AGENTS.md](AGENTS.md) — Shared AI model handbook, `< 100 MB` RAM guardrails, architecture map, and documentation protocol.
-- [UPDATES.md](UPDATES.md) — User-facing changelog and version history (`v1.9` → `v3`).
+- [UPDATES.md](UPDATES.md) — User-facing changelog and version history (`v1.9` → `v3.1`).
 - [SELF.md](SELF.md) — Engineering diary documenting root causes, subtle invariants, and device-test watch items.
 
 ---
 
 ## Credits & Version
 
-- **Version:** `v3` (`versionName = "3.0"`, `versionCode = 11`)
+- **Version:** `v3.1` (`versionName = "3.1"`, `versionCode = 12`)
 - **Copyright:** `© Class X-C 2026-27`
 - **Developer:** **Spandan Biswas**

@@ -491,9 +491,15 @@ class PdfInkOverlayView(context: Context) : View(context) {
                 return false
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (!gestureActive || gestureDisqualified || gestureFired) return false
-                if (now - gestureDownAtMs > GESTURE_CHORD_WINDOW_MS || event.pointerCount > 3) {
+                if (!gestureActive || gestureFired) return false
+                val withinChordWindow = (now - gestureDownAtMs) <= GESTURE_CHORD_WINDOW_MS
+                if (!withinChordWindow || event.pointerCount > 3) {
                     gestureDisqualified = true
+                    return false
+                }
+                if (gestureDisqualified && event.pointerCount == 3) {
+                    gestureDisqualified = false
+                } else if (gestureDisqualified) {
                     return false
                 }
                 val idx = event.actionIndex
@@ -509,7 +515,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
             MotionEvent.ACTION_MOVE -> {
                 if (!gestureActive || gestureDisqualified || gestureFired) return false
                 if (maxPointerCountThisGesture >= 2) {
-                    val slopPx = 42f * density
+                    val slopPx = 48f * density
                     for (p in 0 until event.pointerCount) {
                         val pid = event.getPointerId(p)
                         val sx = gestureDownX.get(pid, event.getX(p))
@@ -860,8 +866,8 @@ class PdfInkOverlayView(context: Context) : View(context) {
     companion object {
         private const val REF_NORM_WIDTH = 400f
         private const val LASER_LIFETIME_MS = 1400L
-        private const val GESTURE_CHORD_WINDOW_MS = 280L
-        private const val GESTURE_MAX_TAP_DURATION_MS = 280L
+        private const val GESTURE_CHORD_WINDOW_MS = 350L
+        private const val GESTURE_MAX_TAP_DURATION_MS = 400L
         private const val MAX_INK_BITMAP_W = 1080
         private const val MAX_INK_BITMAP_H = 1440
     }

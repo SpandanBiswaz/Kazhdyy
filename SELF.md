@@ -187,3 +187,23 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 1s`, 50 actionable tasks).
 - Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v3.apk`.
 - Bumped `app/build.gradle.kts` to `versionCode = 11`, `versionName = "3.0"`, About label to `v3`, and synced `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
+---
+
+## v3.1 3-Finger Redo, Smooth Snip Pinch-Resize, About Cache Scan & Selector PDF Move (2026-12-20)
+### Root Causes Caught & Fixed
+1. **3-Finger Redo Gesture (`WhiteboardCanvasView.kt`, `PdfInkOverlayView.kt`):**
+   - `handlePinchZoomEvent` ran before `handleMultiTapGestureEvent` and permanently flipped `gestureDisqualified = true` on early 2-finger micro-jiggles (`>= 12dp`) before finger 3 landed.
+   - **Fix:** Restricted `handlePinchZoomEvent` `ACTION_MOVE` to `event.pointerCount == 2`, raised pinch threshold to `18dp`, widened chord window to `350ms`, max tap duration to `400ms`, and pointer slop to `48dp`. Allowed promoting 2→3 finger chords inside the chord window without pushing stray single-finger strokes onto the undo stack (preserving redo stack).
+2. **2-Finger Pinch-Resize Lag on Snips (`ClassroomOverlays.kt`):**
+   - Replaced per-frame layout/ViewModel churn with a GPU-only transient `graphicsLayer` (`TransformOrigin(0f, 0f)`, `translationX/Y`, `scaleX/Y`) driven by `awaitEachGesture` (`calculateZoom` + `calculatePan`), consuming events so snips don't fight board zoom/pan. Commits final aspect-locked `xf`/`yf`/`wf` to `onMoveSnip` only on release.
+3. **About Dialog Cached Update Detection (`HomeScreen.kt`):**
+   - Added `LaunchedEffect(Unit)` inside `AboutDialog` scanning `filesDir/updates/` on `Dispatchers.IO` via `AppUpdateChecker.findCachedNewerApk(...)` so **`Ready to restart (vX.Y)`** + **`Restart`** displays immediately without tapping **Check for Updates**.
+4. **Selector Tool Selecting & Moving PDF Card (`FloatingPdfWindow.kt`):**
+   - Split `BoardTool.SELECT` / `BoardTool.LASSO` from `BoardTool.PAN`. Added a `#3B82F6` highlight border and a lightweight drag overlay (composed ONLY when Selector/Lasso is active and not snipping) to reposition the PDF card in world space without touching zoomed PDF layout or `PdfInkOverlayView` 0-offset ink.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 1s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 5m 12s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v3.1.apk`.
+- Bumped `app/build.gradle.kts` to `versionCode = 12`, `versionName = "3.1"`, About label to `v3.1`, and synced `README.md`, `UPDATES.md`, and `SELF.md`.

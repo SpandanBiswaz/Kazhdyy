@@ -876,7 +876,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (!pinchActive || event.pointerCount < 2) return false
+                if (!pinchActive || event.pointerCount != 2) return false
                 val x0 = event.getX(0)
                 val y0 = event.getY(0)
                 val x1 = event.getX(1)
@@ -888,12 +888,14 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                 if (!pinchMoved) {
                     val spanDelta = abs(span - pinchStartSpan)
                     val midDelta = hypot(midX - pinchStartMidX, midY - pinchStartMidY)
-                    // Start pinching/panning once fingers move meaningfully (> 12dp)
-                    if (spanDelta < 12f * density && midDelta < 12f * density) {
+                    // Start pinching/panning once fingers move meaningfully (> 18dp)
+                    // so staggered 3-finger Redo taps have headroom to land cleanly.
+                    if (spanDelta < 18f * density && midDelta < 18f * density) {
                         return false
                     }
                     pinchMoved = true
                     // Cancel any in-progress single-finger stroke & tap gesture cleanly
+                    // (without pushing to undo stack, preserving redo stack).
                     cancelQuickShapeTimer()
                     activeSessions.clear()
                     activeLaserTrailsByPointer.clear()
@@ -970,9 +972,17 @@ class WhiteboardCanvasView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (!gestureActive || gestureDisqualified || gestureFired) return false
-                if (now - gestureDownAtMs > GESTURE_CHORD_WINDOW_MS || event.pointerCount > 3) {
+                if (!gestureActive || gestureFired) return false
+                // Allow promoting 2-finger -> 3-finger chord even if an early micro-jiggle
+                // tripped pinch/disqualify inside the chord window.
+                val withinChordWindow = (now - gestureDownAtMs) <= GESTURE_CHORD_WINDOW_MS
+                if (!withinChordWindow || event.pointerCount > 3) {
                     gestureDisqualified = true
+                    return false
+                }
+                if (gestureDisqualified && event.pointerCount == 3) {
+                    gestureDisqualified = false
+                } else if (gestureDisqualified) {
                     return false
                 }
                 // Only reject giant flat palms, NOT normal smartboard IR touch fingers
@@ -991,6 +1001,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                 maxPointerCountThisGesture = max(maxPointerCountThisGesture, event.pointerCount)
 
                 if (maxPointerCountThisGesture >= 2 && activeSessions.size() > 0) {
+                    // Cancel in-progress stroke WITHOUT pushing to undo stack so redo stack stays intact.
                     cancelQuickShapeTimer()
                     activeSessions.clear()
                     activeLaserTrailsByPointer.clear()
@@ -1003,7 +1014,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
             MotionEvent.ACTION_MOVE -> {
                 if (!gestureActive || gestureDisqualified || gestureFired) return false
                 if (maxPointerCountThisGesture >= 2) {
-                    val slopPx = 42f * density
+                    val slopPx = 48f * density
                     for (p in 0 until event.pointerCount) {
                         val pid = event.getPointerId(p)
                         val startX = gestureDownX.get(pid, event.getX(p))
@@ -1624,8 +1635,8 @@ class WhiteboardCanvasView(context: Context) : View(context) {
     companion object {
         private const val LASER_LIFETIME_MS = 1400L
         private const val QUICK_SHAPE_HOLD_MS = 1000L
-        private const val GESTURE_CHORD_WINDOW_MS = 280L
-        private const val GESTURE_MAX_TAP_DURATION_MS = 280L
+        private const val GESTURE_CHORD_WINDOW_MS = 350L
+        private const val GESTURE_MAX_TAP_DURATION_MS = 400L
         private const val MIN_ZOOM = 0.25f
         private const val MAX_ZOOM = 5.0f
     }

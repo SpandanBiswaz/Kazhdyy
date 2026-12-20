@@ -105,7 +105,9 @@ import com.kazhdyy.whiteboard.ui.theme.KazhdyyTokens
 import com.kazhdyy.whiteboard.update.AppUpdateChecker
 import com.kazhdyy.whiteboard.update.AppUpdateInfo
 import com.kazhdyy.whiteboard.update.UpdateCheckResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -983,8 +985,12 @@ private fun AboutDialog(
     var isChecking by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
-    var readyCachedUpdate by remember {
-        mutableStateOf(AppUpdateChecker.findCachedNewerApk(context, BuildConfig.VERSION_NAME))
+    var readyCachedUpdate by remember { mutableStateOf<Pair<String, java.io.File>?>(null) }
+
+    LaunchedEffect(Unit) {
+        readyCachedUpdate = withContext(Dispatchers.IO) {
+            AppUpdateChecker.findCachedNewerApk(context.applicationContext, BuildConfig.VERSION_NAME)
+        }
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -1055,7 +1061,7 @@ private fun AboutDialog(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "v3",
+                            text = "v3.1",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = KazhdyyTokens.AccentCobaltSoft,

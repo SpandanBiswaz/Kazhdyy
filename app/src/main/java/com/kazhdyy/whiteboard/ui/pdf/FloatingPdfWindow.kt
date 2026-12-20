@@ -138,17 +138,22 @@ fun FloatingPdfWindow(
     var isSnipping by remember(attachment.sourceUriOrPath) { mutableStateOf(false) }
     var snipStart by remember(attachment.sourceUriOrPath, attachment.currentPage) { mutableStateOf<Offset?>(null) }
     var snipEnd by remember(attachment.sourceUriOrPath, attachment.currentPage) { mutableStateOf<Offset?>(null) }
+    var isPdfSelected by remember(attachment.sourceUriOrPath) { mutableStateOf(false) }
 
-    val toolbarWantsPanZoom = activeToolbarState.selectedTool == BoardTool.PAN ||
-        activeToolbarState.selectedTool == BoardTool.SELECT ||
+    val toolbarWantsPan = activeToolbarState.selectedTool == BoardTool.PAN
+    val toolbarWantsSelect = activeToolbarState.selectedTool == BoardTool.SELECT ||
         activeToolbarState.selectedTool == BoardTool.LASSO
-    val effectivePanZoom = interactionMode == PdfInteractionMode.PAN_ZOOM || toolbarWantsPanZoom
+    val effectivePanZoom = interactionMode == PdfInteractionMode.PAN_ZOOM || toolbarWantsPan
+    LaunchedEffect(toolbarWantsSelect) {
+        if (!toolbarWantsSelect) isPdfSelected = false
+    }
 
     // Keep latest values readable from long-lived pointerInput coroutines without restarting them mid-gesture.
     val latestZoom by rememberUpdatedState(zoomScale)
     val latestPanX by rememberUpdatedState(panOffsetX)
     val latestPanY by rememberUpdatedState(panOffsetY)
     val latestEffectivePanZoom by rememberUpdatedState(effectivePanZoom)
+    val latestToolbarWantsSelect by rememberUpdatedState(toolbarWantsSelect)
     val latestIsSnipping by rememberUpdatedState(isSnipping)
     val latestOnViewportChanged by rememberUpdatedState(onViewportChanged)
     val latestOnGeometryChanged by rememberUpdatedState(onGeometryChanged)
@@ -299,8 +304,12 @@ fun FloatingPdfWindow(
                     .shadow(elevation = 10.dp, shape = RoundedCornerShape(6.dp))
                     .clip(RoundedCornerShape(6.dp))
                     .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = 0.22f),
+                        width = if (isPdfSelected && !simpleViewEnabled) 2.dp else 1.dp,
+                        color = when {
+                            isPdfSelected && !simpleViewEnabled -> Color(0xFF3B82F6)
+                            toolbarWantsSelect && !simpleViewEnabled -> Color(0xFF3B82F6).copy(alpha = 0.45f)
+                            else -> Color.White.copy(alpha = 0.22f)
+                        },
                         shape = RoundedCornerShape(6.dp),
                     )
                     .background(Color.White)
@@ -312,7 +321,7 @@ fun FloatingPdfWindow(
                             do {
                                 val event = awaitPointerEvent()
                                 val pressedCount = event.changes.count { it.pressed }
-                                if (latestIsSnipping) continue
+                                if (latestIsSnipping || latestToolbarWantsSelect) continue
                                 val wantsPan = latestEffectivePanZoom
                                 if (wantsPan) {
                                     val zoomChange = event.calculateZoom()
@@ -411,7 +420,7 @@ fun FloatingPdfWindow(
                                     setPalmSensitivity(palmSensitivity)
                                     setGesturesEnabled(gesturesEnabled)
                                     setScratchOutEnabled(scratchOutEnabled)
-                                    setInteractionEnabled(!effectivePanZoom)
+                                    setInteractionEnabled(!effectivePanZoom && !toolbarWantsSelect)
                                     setViewportTransform(1f, 0f, 0f)
                                     this.onStrokeCommitted = onPdfStrokeCommitted
                                     this.onUndoTriggered = onPdfStrokeCommitted
@@ -423,7 +432,7 @@ fun FloatingPdfWindow(
                                 overlay.setPalmSensitivity(palmSensitivity)
                                 overlay.setGesturesEnabled(gesturesEnabled)
                                 overlay.setScratchOutEnabled(scratchOutEnabled)
-                                overlay.setInteractionEnabled(!effectivePanZoom)
+                                overlay.setInteractionEnabled(!effectivePanZoom && !toolbarWantsSelect)
                                 overlay.setViewportTransform(1f, 0f, 0f)
                                 overlay.onStrokeCommitted = onPdfStrokeCommitted
                                 overlay.onUndoTriggered = onPdfStrokeCommitted
@@ -434,6 +443,36 @@ fun FloatingPdfWindow(
                                 }
                             },
                         )
+
+                        // Selector tool overlay: lets users tap to highlight (#3B82F6 border) and drag
+                        // to reposition the PDF card without affecting Draw mode (0-offset ink) or Pan mode.
+                        if (toolbarWantsSelect && !isSnipping && !simpleViewEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(containerW, containerH, cardWpx, cardHpx) {
+                                        detectDragGestures(
+                                            onDragStart = { isPdfSelected = true },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                isPdfSelected = true
+                                                val att = latestAttachment
+                                                val safeZ = latestZoom.coerceAtLeast(0.25f)
+                                                val maxXf = ((containerW - cardWpx) / containerW).coerceAtLeast(0f)
+                                                val maxYf = ((containerH - cardHpx) / containerH).coerceAtLeast(0f)
+                                                val nextXf = (att.windowXFraction + (dragAmount.x / safeZ) / containerW).coerceIn(0f, maxXf)
+                                                val nextYf = (att.windowYFraction + (dragAmount.y / safeZ) / containerH).coerceIn(0f, maxYf)
+                                                latestOnGeometryChanged(
+                                                    nextXf,
+                                                    nextYf,
+                                                    att.windowWidthFraction,
+                                                    att.windowHeightFraction,
+                                                )
+                                            },
+                                        )
+                                    },
+                            )
+                        }
                     }
                 }
 
