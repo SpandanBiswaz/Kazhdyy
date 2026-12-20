@@ -1,0 +1,76 @@
+package com.kazhdyy.whiteboard
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kazhdyy.whiteboard.data.BoardRepository
+import com.kazhdyy.whiteboard.ui.board.WhiteboardScreen
+import com.kazhdyy.whiteboard.ui.home.HomeScreen
+import com.kazhdyy.whiteboard.ui.home.HomeViewModel
+import com.kazhdyy.whiteboard.ui.theme.KazhdyyTheme
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val storageDir = File(filesDir, "kazhdyy_boards")
+
+        setContent {
+            KazhdyyTheme {
+                val repository = remember(storageDir) { BoardRepository(storageDir = storageDir) }
+                val homeViewModel: HomeViewModel = viewModel(
+                    factory = HomeViewModel.Factory(repository),
+                )
+                val uiState by homeViewModel.uiState.collectAsState()
+                var activeBoardId by rememberSaveable { mutableStateOf<String?>(null) }
+
+                val currentBoardId = activeBoardId
+                if (currentBoardId == null) {
+                    HomeScreen(
+                        uiState = uiState,
+                        onCreateBoard = { customName ->
+                            homeViewModel.createAndOpenBoard(customName) { createdId ->
+                                activeBoardId = createdId
+                            }
+                        },
+                        onOpenBoard = { boardId ->
+                            activeBoardId = boardId
+                        },
+                        onRenameBoard = { boardId, newTitle ->
+                            homeViewModel.renameBoard(boardId, newTitle)
+                        },
+                        onDeleteBoard = { boardId ->
+                            homeViewModel.deleteBoard(boardId)
+                        },
+                        onSearchQueryChange = { homeViewModel.setSearchQuery(it) },
+                        onFilterChange = { homeViewModel.setFilter(it) },
+                        onToggleStarred = { boardId, starred ->
+                            homeViewModel.toggleStarred(boardId, starred)
+                        },
+                        onDismissError = { homeViewModel.clearError() },
+                    )
+                } else {
+                    WhiteboardScreen(
+                        boardId = currentBoardId,
+                        repository = repository,
+                        onNavigateBack = {
+                            activeBoardId = null
+                            homeViewModel.refreshBoards()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
