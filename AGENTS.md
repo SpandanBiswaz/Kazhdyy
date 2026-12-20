@@ -4,7 +4,7 @@ Every AI model working in this repository MUST read `AGENTS.md`, `UPDATES.md`, a
 
 ## 1. Project Identity
 - **App:** Kazhdyy (`com.kazhdyy.whiteboard`)
-- **Current Release:** **`v3.1`** (`versionCode = 12`, `versionName = "3.1"`), APK **`kazhdyy-v3.1.apk`**
+- **Current Release:** **`v3.2`** (`versionCode = 13`, `versionName = "3.2"`), APK **`kazhdyy-v3.2.apk`**
 - **Platform:** Native Android, Kotlin + Jetpack Compose (`minSdk 24`, `compileSdk 35`, `targetSdk 35`, Java 17)
 - **Target Hardware:** Low-end **horizontal school smartboards (2–4 GB RAM)** and mobile phones.
 - **Landing Website:** Single-page site lives in `site/` (`site/index.html` + `site/favicon.png`), deployed to **`https://kazhdyy.pages.dev`** via Cloudflare Pages / Wrangler.
@@ -25,7 +25,7 @@ Every AI model working in this repository MUST read `AGENTS.md`, `UPDATES.md`, a
   - Never leave stubs, TODO placeholders, or partial refactors.
 
 ## 3. Locked-In Working Features (Do Not Break)
-These behaviors are verified in v3.1 and must not regress:
+These behaviors are verified in v3.2 and must not regress:
 - **3-Finger Redo & 2-Finger Undo:** Staggered 2→3 finger chords promote cleanly inside the chord window (`350ms` chord / `400ms` max tap duration / `48dp` slop); cancelled single-finger touches never push to the undo stack or wipe Redo history.
 - **Smooth 2-Finger Snip Resize:** GPU-only transient `graphicsLayer` (`TransformOrigin(0f, 0f)`, `translationX/Y`, `scaleX/Y`) driven by `awaitEachGesture`; commits final aspect-locked `xf`/`yf`/`wf` to `onMoveSnip` only on release.
 - **PDF Card Selection with Selector Tool:** `BoardTool.SELECT` / `BoardTool.LASSO` are split from `BoardTool.PAN`; PDF card shows a `#3B82F6` highlight border and can be dragged cleanly in world space without affecting Draw mode (0-offset ink) or Pan mode.
@@ -54,7 +54,7 @@ These behaviors are verified in v3.1 and must not regress:
 ```bat
 .\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon
 .\gradlew.bat assembleRelease --no-daemon
-copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v3.1.apk"
+copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v3.2.apk"
 ```
 ### Versioning Plan (v3+)
 - Use clean short versioning: **`v3` → `v3.1` → `v3.2` → … → `v3.9` → `v4.0`**.

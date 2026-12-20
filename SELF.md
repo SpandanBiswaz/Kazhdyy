@@ -207,3 +207,23 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 5m 12s`, 50 actionable tasks).
 - Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v3.1.apk`.
 - Bumped `app/build.gradle.kts` to `versionCode = 12`, `versionName = "3.1"`, About label to `v3.1`, and synced `README.md`, `UPDATES.md`, and `SELF.md`.
+
+---
+
+## v3.2 3-Finger Redo, Tighter Scratch-Out & Mutually Exclusive Pen Toggles (2026-12-21)
+### Root Causes Caught & Fixed
+1. **3-Finger Redo Still Missed on Staggered Taps (`WhiteboardCanvasView.kt`, `PdfInkOverlayView.kt`):**
+   - `maxPointerCountThisGesture` was only updated *after* chord-window, disqualification, and palm-size early returns in `ACTION_POINTER_DOWN`, and `handlePinchZoomEvent` `ACTION_MOVE`/`ACTION_UP` could interfere when a 3rd finger landed slightly after fingers 1 & 2.
+   - **Fix:** Update `maxPointerCountThisGesture = max(maxPointerCountThisGesture, event.pointerCount)` unconditionally at the top of `ACTION_POINTER_DOWN`; guard `handlePinchZoomEvent` `ACTION_MOVE` and `ACTION_UP`/`ACTION_CANCEL` against `maxPointerCountThisGesture >= 3` and cancel pinch on `event.pointerCount >= 3`; cancel stray single-finger strokes on multi-touch without calling `endStrokeEraseGesture()`/`endLassoTransform()` (guaranteeing Redo history is never cleared); widened chord/tap window to `450ms`/`500ms` and invoked `onThreeFingerRedo()` directly on final `ACTION_UP`.
+2. **Scratch-Out Erase Too Aggressive (`ShapeRecognizer.kt`, `Phase4ToolsTest.kt`):**
+   - `maxReversals >= 3`, `pathLen >= diag * 2.1f`, and `minSpeedPxPerMs = 1.25f` with no upper duration bound let fast cursive handwriting and S-curves erase accidentally.
+   - **Fix:** Tightened to `points.size >= 16`, `totalDurationMs in 180L..1200L`, `bounds.diag >= 36f * density`, `pathLen >= bounds.diag * 3.0f`, `minStep = 6f * density`, `maxReversals >= 5` (`reversalSegmentSpeeds.size >= 5`), and `minSpeedPxPerMs = 2.2f` (`0.85x` overall floor). Added unit tests covering fast S-curves, moderate waves, and long cursive strokes.
+3. **`Multi-Write` & `2-Finger Zoom` Conflict (`WhiteboardScreen.kt`):**
+   - `twoFingerZoomEnabled` initialized to `true` while `uiState.multiWriteEnabled` also defaulted to `true`, so both claimed 2-finger touch events simultaneously.
+   - **Fix:** Initialized `twoFingerZoomEnabled` to `!uiState.multiWriteEnabled`, added a `LaunchedEffect(uiState.multiWriteEnabled)` guard, and wired shared `toggleTwoFingerZoom` / `toggleMultiWrite` lambdas across all 3 `PanePopoversHost` call sites so turning either ON turns the other OFF (while allowing both OFF).
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 42s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 33s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v3.2.apk`.
+- Bumped `app/build.gradle.kts` to `versionCode = 13`, `versionName = "3.2"`, About label to `v3.2`, and synced `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.

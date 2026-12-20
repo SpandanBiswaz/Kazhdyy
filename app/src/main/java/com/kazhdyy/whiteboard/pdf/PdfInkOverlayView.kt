@@ -172,8 +172,8 @@ class PdfInkOverlayView(context: Context) : View(context) {
             gestureFired = false
             gestureDownX.clear()
             gestureDownY.clear()
+            ctrl?.endStrokeEraseGesture()
         }
-        ctrl?.endStrokeEraseGesture()
         parent?.requestDisallowInterceptTouchEvent(false)
         if (hadActive) {
             rebuildStaticBitmap()
@@ -492,6 +492,16 @@ class PdfInkOverlayView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (!gestureActive || gestureFired) return false
+                // Track maxPointerCountThisGesture across every ACTION_POINTER_DOWN before ACTION_UP
+                val idx = event.actionIndex
+                val pid = event.getPointerId(idx)
+                gestureDownX.put(pid, event.getX(idx))
+                gestureDownY.put(pid, event.getY(idx))
+                maxPointerCountThisGesture = max(maxPointerCountThisGesture, event.pointerCount)
+                if (maxPointerCountThisGesture >= 2 && activeSessions.size() > 0) {
+                    cancelActiveDrawingSessions(controller, resetGesture = false)
+                }
+
                 val withinChordWindow = (now - gestureDownAtMs) <= GESTURE_CHORD_WINDOW_MS
                 if (!withinChordWindow || event.pointerCount > 3) {
                     gestureDisqualified = true
@@ -501,14 +511,6 @@ class PdfInkOverlayView(context: Context) : View(context) {
                     gestureDisqualified = false
                 } else if (gestureDisqualified) {
                     return false
-                }
-                val idx = event.actionIndex
-                val pid = event.getPointerId(idx)
-                gestureDownX.put(pid, event.getX(idx))
-                gestureDownY.put(pid, event.getY(idx))
-                maxPointerCountThisGesture = max(maxPointerCountThisGesture, event.pointerCount)
-                if (maxPointerCountThisGesture >= 2 && activeSessions.size() > 0) {
-                    cancelActiveDrawingSessions(controller, resetGesture = false)
                 }
                 return true
             }
@@ -543,7 +545,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
                         if (maxPointerCountThisGesture == 2) {
                             if (controller?.undo() == true) onUndoTriggered?.invoke()
                         } else if (maxPointerCountThisGesture == 3) {
-                            if (controller?.redo() == true) onRedoTriggered?.invoke()
+                            onThreeFingerRedo()
                         }
                     }
                 }
@@ -863,11 +865,17 @@ class PdfInkOverlayView(context: Context) : View(context) {
         return raw.coerceIn(30f * density, 84f * density)
     }
 
+    private fun onThreeFingerRedo() {
+        if (controller?.redo() == true) {
+            onRedoTriggered?.invoke()
+        }
+    }
+
     companion object {
         private const val REF_NORM_WIDTH = 400f
         private const val LASER_LIFETIME_MS = 1400L
-        private const val GESTURE_CHORD_WINDOW_MS = 350L
-        private const val GESTURE_MAX_TAP_DURATION_MS = 400L
+        private const val GESTURE_CHORD_WINDOW_MS = 450L
+        private const val GESTURE_MAX_TAP_DURATION_MS = 500L
         private const val MAX_INK_BITMAP_W = 1080
         private const val MAX_INK_BITMAP_H = 1440
     }

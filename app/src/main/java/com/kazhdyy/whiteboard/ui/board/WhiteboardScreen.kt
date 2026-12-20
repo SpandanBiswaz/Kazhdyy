@@ -193,7 +193,26 @@ fun WhiteboardScreen(
     }
 
     var emptyPagesPromptCount by remember { mutableIntStateOf(0) }
-    var twoFingerZoomEnabled by remember { mutableStateOf(true) }
+    var twoFingerZoomEnabled by remember { mutableStateOf(!uiState.multiWriteEnabled) }
+
+    LaunchedEffect(uiState.multiWriteEnabled) {
+        if (uiState.multiWriteEnabled && twoFingerZoomEnabled) {
+            twoFingerZoomEnabled = false
+        }
+    }
+
+    val toggleTwoFingerZoom: (Boolean) -> Unit = { enabled ->
+        twoFingerZoomEnabled = enabled
+        if (enabled && uiState.multiWriteEnabled) {
+            vm.setMultiWriteEnabled(false)
+        }
+    }
+    val toggleMultiWrite: (Boolean) -> Unit = { enabled ->
+        if (enabled) {
+            twoFingerZoomEnabled = false
+        }
+        vm.setMultiWriteEnabled(enabled)
+    }
 
     val saveAndExit: () -> Unit = {
         val emptyCount = vm.countEmptyPages()
@@ -847,7 +866,7 @@ fun WhiteboardScreen(
                                 multiWriteEnabled = uiState.multiWriteEnabled,
                                 gesturesEnabled = uiState.gesturesEnabled,
                                 twoFingerZoomEnabled = twoFingerZoomEnabled,
-                                onToggleTwoFingerZoom = { twoFingerZoomEnabled = it },
+                                onToggleTwoFingerZoom = toggleTwoFingerZoom,
                                 zoomScale = uiState.zoomScale,
                                 showZoomControls = true,
                                 uiScale = uiScale,
@@ -858,7 +877,7 @@ fun WhiteboardScreen(
                                 onZoomOut = { vm.zoomOut() },
                                 onZoomIn = { vm.zoomIn() },
                                 onResetZoom = { vm.resetZoom() },
-                                onToggleMultiWrite = { vm.setMultiWriteEnabled(it) },
+                                onToggleMultiWrite = toggleMultiWrite,
                                 onToggleGestures = { vm.setGesturesEnabled(it) },
                                 onSelectPenStyle = { vm.leftController.selectPenStyle(it) },
                                 onSelectEraserStyle = { vm.leftController.selectEraserStyle(it) },
@@ -1178,7 +1197,7 @@ fun WhiteboardScreen(
                                     multiWriteEnabled = uiState.multiWriteEnabled,
                                     gesturesEnabled = uiState.gesturesEnabled,
                                     twoFingerZoomEnabled = twoFingerZoomEnabled,
-                                    onToggleTwoFingerZoom = { twoFingerZoomEnabled = it },
+                                    onToggleTwoFingerZoom = toggleTwoFingerZoom,
                                     zoomScale = uiState.zoomScale,
                                     showZoomControls = false,
                                     uiScale = uiScale,
@@ -1189,7 +1208,7 @@ fun WhiteboardScreen(
                                     onZoomOut = { vm.zoomOut() },
                                     onZoomIn = { vm.zoomIn() },
                                     onResetZoom = { vm.resetZoom() },
-                                    onToggleMultiWrite = { vm.setMultiWriteEnabled(it) },
+                                    onToggleMultiWrite = toggleMultiWrite,
                                     onToggleGestures = { vm.setGesturesEnabled(it) },
                                     onSelectPenStyle = { vm.leftController.selectPenStyle(it) },
                                     onSelectEraserStyle = { vm.leftController.selectEraserStyle(it) },
@@ -1297,7 +1316,7 @@ fun WhiteboardScreen(
                                     multiWriteEnabled = uiState.multiWriteEnabled,
                                     gesturesEnabled = uiState.gesturesEnabled,
                                     twoFingerZoomEnabled = twoFingerZoomEnabled,
-                                    onToggleTwoFingerZoom = { twoFingerZoomEnabled = it },
+                                    onToggleTwoFingerZoom = toggleTwoFingerZoom,
                                     zoomScale = uiState.zoomScale,
                                     showZoomControls = false,
                                     uiScale = uiScale,
@@ -1308,7 +1327,7 @@ fun WhiteboardScreen(
                                     onZoomOut = { vm.zoomOut() },
                                     onZoomIn = { vm.zoomIn() },
                                     onResetZoom = { vm.resetZoom() },
-                                    onToggleMultiWrite = { vm.setMultiWriteEnabled(it) },
+                                    onToggleMultiWrite = toggleMultiWrite,
                                     onToggleGestures = { vm.setGesturesEnabled(it) },
                                     onSelectPenStyle = { vm.rightController.selectPenStyle(it) },
                                     onSelectEraserStyle = { vm.rightController.selectEraserStyle(it) },

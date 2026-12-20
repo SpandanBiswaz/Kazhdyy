@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://kazhdyy.pages.dev"><img src="https://img.shields.io/badge/Web-kazhdyy.pages.dev-3B82F6?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Website"></a>
-  <a href="https://github.com/SpandanBiswaz/Kazhdyy/releases/latest"><img src="https://img.shields.io/badge/Release-v3.1-2563EB?style=for-the-badge&logo=github" alt="Latest Version"></a>
+  <a href="https://github.com/SpandanBiswaz/Kazhdyy/releases/latest"><img src="https://img.shields.io/badge/Release-v3.2-2563EB?style=for-the-badge&logo=github" alt="Latest Version"></a>
   <img src="https://img.shields.io/badge/Platform-Android_7.0%2B-14171D?style=for-the-badge&logo=android&logoColor=3B82F6" alt="Platform">
   <img src="https://img.shields.io/badge/RAM-%3C_100_MB-14171D?style=for-the-badge&logo=databricks&logoColor=3B82F6" alt="RAM Budget">
   <img src="https://img.shields.io/badge/Kotlin-100%25-14171D?style=for-the-badge&logo=kotlin&logoColor=3B82F6" alt="Kotlin">
@@ -50,7 +50,7 @@
 .\gradlew.bat assembleRelease --no-daemon
 
 # Copy output for distribution
-copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v3.1.apk"
+copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v3.2.apk"
 ```
 
 </details>
@@ -60,7 +60,7 @@ copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v3.1.apk"
 ## 📚 Repository Documentation
 
 - **[AGENTS.md](AGENTS.md)** — Shared AI engineering handbook, RAM guardrails (< 100 MB), architecture map, and documentation protocol.
-- **[UPDATES.md](UPDATES.md)** — User-facing changelog and complete version history (`v1.9` → `v3.1`).
+- **[UPDATES.md](UPDATES.md)** — User-facing changelog and complete version history (`v1.9` → `v3.2`).
 - **[SELF.md](SELF.md)** — Engineering diary documenting root causes, subtle invariants, and device test watch items.
 - **[site/](site/)** — Single-page landing website source (`index.html` + `favicon.png`) for `kazhdyy.pages.dev`.
 

@@ -171,26 +171,26 @@ object ShapeRecognizer {
         points: List<StrokePoint>,
         density: Float = 1f,
     ): Boolean {
-        if (points.size < 10) return false
+        if (points.size < 16) return false
 
         val firstT = points.first().t
         val lastT = points.last().t
         val totalDurationMs = lastT - firstT
-        // Hard gate: require real timestamps and at least 150ms total duration
+        // Hard gate: require real timestamps within a crisp rapid-scribble window (180ms–1200ms)
         if (firstT <= 0L && lastT <= 0L) return false
-        if (totalDurationMs < 150L) return false
+        if (totalDurationMs < 180L || totalDurationMs > 1200L) return false
 
         val safeDensity = density.coerceAtLeast(0.75f)
         val bounds = computeBounds(points)
         val pathLen = computePathLength(points)
-        // Require a tight scribbled bounding box with meaningful path length
-        if (bounds.diag < 30f * safeDensity || pathLen < bounds.diag * 2.1f) {
+        // Require a tight scribbled bounding box with substantial back-and-forth path length
+        if (bounds.diag < 36f * safeDensity || pathLen < bounds.diag * 3.0f) {
             return false
         }
 
-        // Count significant direction reversals along X or Y (ignore tiny micro-jitters)
+        // Count significant direction reversals along X or Y (ignore cursive loops/micro-curves)
         // and collect real per-segment speeds across reversal segments.
-        val minStep = 4f * safeDensity
+        val minStep = 6f * safeDensity
         var reversalsX = 0
         var reversalsY = 0
         var lastDirX = 0
@@ -234,15 +234,16 @@ object ShapeRecognizer {
             }
         }
 
+        // Require at least 5 tight direction reversals along the dominant axis
         val maxReversals = max(reversalsX, reversalsY)
-        if (maxReversals < 3 || reversalSegmentSpeeds.isEmpty()) return false
+        if (maxReversals < 5 || reversalSegmentSpeeds.size < 5) return false
 
         // Real speed across reversal segments (px/ms)
         val avgReversalSpeedPxPerMs = reversalSegmentSpeeds.average().toFloat()
         val overallAvgSpeedPxPerMs = pathLen / totalDurationMs.toFloat()
 
-        // Hard gate: if average speed is below 1.25f px/ms (normal/slow writing), immediately return false
-        val minSpeedPxPerMs = 1.25f
+        // Hard gate: require brisk deliberate scribbling (>= 2.2f px/ms average reversal speed)
+        val minSpeedPxPerMs = 2.2f
         if (avgReversalSpeedPxPerMs < minSpeedPxPerMs) return false
         if (overallAvgSpeedPxPerMs < minSpeedPxPerMs * 0.85f) return false
 

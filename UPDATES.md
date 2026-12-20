@@ -4,6 +4,12 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 
 ---
 
+## v3.2
+- **Fixed 3-Finger Tap Redo Gesture:** Tracked `maxPointerCountThisGesture` unconditionally across every `ACTION_POINTER_DOWN` before `ACTION_UP` (never reset by pinch/pan flags), prevented pinch-zoom from claiming 3-finger chords, cancelled stray single-finger dots without pushing to Undo or clearing Redo history, widened chord/tap timing (`450ms` / `500ms`), and invoked `onThreeFingerRedo()` directly on final `ACTION_UP`.
+- **Less Aggressive Scratch-Out Erase:** Tightened `ShapeRecognizer.isScratchOutGesture(...)` to require `>= 16` points, a crisp `180ms–1200ms` scribble window, `pathLen >= diag * 3.0f`, `>= 5` tight direction reversals (`6dp` min step), and `>= 2.2f px/ms` average reversal speed so normal cursive words and S-curves never trigger accidental erasure.
+- **Mutually Exclusive `Multi-Write` & `2-Finger Zoom`:** Turning **`Multi-Write` ON** now automatically turns **`2-Finger Zoom` OFF**, and turning **`2-Finger Zoom` ON** automatically turns **`Multi-Write` OFF** across both single-board and dual-board Pen popovers (while still allowing both to be OFF for single-finger writing).
+- Bumped app version to **`3.2` (`versionCode = 13`)**, display label **`v3.2`**, APK **`kazhdyy-v3.2.apk`**, and synced `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
 ## v3.1
 - **Fixed 3-Finger Redo Gesture:** Allowed staggered 2→3 finger chords to promote cleanly inside the chord window (`350ms` chord / `400ms` max tap duration / `48dp` slop), raised the 2-finger pinch start threshold (`18dp`) so micro-jiggles don't cancel 3-finger Redo, and ensured cancelled single-finger touches never push to the undo stack or wipe Redo history.
 - **Smooth 2-Finger Pinch-Resize on Snips (Zero Lag):** Snip drag and 2-finger pinch-resize now use a GPU-only transient `graphicsLayer` transform during the gesture and commit the final aspect-locked position/size to the ViewModel only on release, consuming touches so they don't fight board zoom/pan.

@@ -132,6 +132,29 @@ class Phase4ToolsTest {
 
         val normalLine = (0..15).map { i -> StrokePoint(100f + i * 15f, 100f, t = i * 15L) }
         assertFalse(ShapeRecognizer.isScratchOutGesture(normalLine, density = 1f))
+
+        // Fast S-curve / cursive wave with 3 reversals must NOT trigger scratch-out
+        val sCurve = (0..20).map { i ->
+            val t = i / 20f
+            StrokePoint(100f + t * 80f, 100f + sin(t * 3.0 * PI).toFloat() * 40f, t = i * 15L)
+        }
+        assertFalse(ShapeRecognizer.isScratchOutGesture(sCurve, density = 1f))
+
+        // Moderate-speed back-and-forth handwriting (~1.6 px/ms) must NOT trigger scratch-out
+        val moderateWave = (0..20).map { i ->
+            val x = if (i % 2 == 0) 100f else 180f
+            val y = 100f + i * 3f
+            StrokePoint(x, y, t = i * 50L)
+        }
+        assertFalse(ShapeRecognizer.isScratchOutGesture(moderateWave, density = 1f))
+
+        // Long handwriting session (> 1200ms) must NOT trigger scratch-out
+        val longCursive = (0..30).map { i ->
+            val x = if (i % 2 == 0) 100f else 220f
+            val y = 100f + i * 2f
+            StrokePoint(x, y, t = i * 45L) // 1350ms total
+        }
+        assertFalse(ShapeRecognizer.isScratchOutGesture(longCursive, density = 1f))
     }
 
     @Test

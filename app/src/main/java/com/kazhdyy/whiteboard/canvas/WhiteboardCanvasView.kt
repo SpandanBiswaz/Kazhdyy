@@ -867,8 +867,8 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                     pinchLastMidX = midX
                     pinchLastMidY = midY
                     return false // Let tap-gesture detector also observe pointer down
-                } else if (event.pointerCount > 2) {
-                    // 3rd finger down => cancel pinch so 3-finger Redo tap works cleanly
+                } else if (event.pointerCount >= 3) {
+                    // 3rd+ finger down => cancel pinch immediately so 3-finger Redo tap works cleanly
                     pinchActive = false
                     pinchMoved = false
                     return false
@@ -876,7 +876,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (!pinchActive || event.pointerCount != 2) return false
+                if (!pinchActive || maxPointerCountThisGesture >= 3 || event.pointerCount != 2) return false
                 val x0 = event.getX(0)
                 val y0 = event.getY(0)
                 val x1 = event.getX(1)
@@ -939,14 +939,14 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                 val consumed = pinchMoved
                 pinchActive = false
                 pinchMoved = false
-                if (consumed) {
+                if (consumed && maxPointerCountThisGesture < 3) {
                     gestureActive = false
                     maxPointerCountThisGesture = 0
                     gestureDisqualified = false
                     gestureFired = false
                     onViewportChanged?.invoke(zoomScale, panOffsetX, panOffsetY)
                 }
-                return consumed
+                return consumed && maxPointerCountThisGesture < 3
             }
         }
         return false
@@ -973,6 +973,22 @@ class WhiteboardCanvasView(context: Context) : View(context) {
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (!gestureActive || gestureFired) return false
+                // Track maxPointerCountThisGesture across every ACTION_POINTER_DOWN before ACTION_UP,
+                // never reset by pinch/pan flags when the 3rd finger lands slightly after fingers 1 & 2.
+                val idx = event.actionIndex
+                val pid = event.getPointerId(idx)
+                gestureDownX.put(pid, event.getX(idx))
+                gestureDownY.put(pid, event.getY(idx))
+                maxPointerCountThisGesture = max(maxPointerCountThisGesture, event.pointerCount)
+
+                // Cancel any stray single-finger stroke/dot immediately without committing or
+                // clearing the Redo stack.
+                if (maxPointerCountThisGesture >= 2 && activeSessions.size() > 0) {
+                    cancelQuickShapeTimer()
+                    activeSessions.clear()
+                    activeLaserTrailsByPointer.clear()
+                }
+
                 // Allow promoting 2-finger -> 3-finger chord even if an early micro-jiggle
                 // tripped pinch/disqualify inside the chord window.
                 val withinChordWindow = (now - gestureDownAtMs) <= GESTURE_CHORD_WINDOW_MS
@@ -992,21 +1008,6 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                         gestureDisqualified = true
                         return false
                     }
-                }
-
-                val idx = event.actionIndex
-                val pid = event.getPointerId(idx)
-                gestureDownX.put(pid, event.getX(idx))
-                gestureDownY.put(pid, event.getY(idx))
-                maxPointerCountThisGesture = max(maxPointerCountThisGesture, event.pointerCount)
-
-                if (maxPointerCountThisGesture >= 2 && activeSessions.size() > 0) {
-                    // Cancel in-progress stroke WITHOUT pushing to undo stack so redo stack stays intact.
-                    cancelQuickShapeTimer()
-                    activeSessions.clear()
-                    activeLaserTrailsByPointer.clear()
-                    controller?.endStrokeEraseGesture()
-                    controller?.endLassoTransform()
                 }
                 return true
             }
@@ -1049,12 +1050,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                                 onGestureFeedback?.invoke(GestureFeedback.UNDO_EMPTY)
                             }
                         } else if (maxPointerCountThisGesture == 3) {
-                            if (controller?.redo() == true) {
-                                onStrokeCommitted?.invoke()
-                                onGestureFeedback?.invoke(GestureFeedback.REDO)
-                            } else {
-                                onGestureFeedback?.invoke(GestureFeedback.REDO_EMPTY)
-                            }
+                            onThreeFingerRedo()
                         }
                     }
                 }
@@ -1632,11 +1628,20 @@ class WhiteboardCanvasView(context: Context) : View(context) {
         return raw.coerceIn(34f * density, 88f * density)
     }
 
+    private fun onThreeFingerRedo() {
+        if (controller?.redo() == true) {
+            onStrokeCommitted?.invoke()
+            onGestureFeedback?.invoke(GestureFeedback.REDO)
+        } else {
+            onGestureFeedback?.invoke(GestureFeedback.REDO_EMPTY)
+        }
+    }
+
     companion object {
         private const val LASER_LIFETIME_MS = 1400L
         private const val QUICK_SHAPE_HOLD_MS = 1000L
-        private const val GESTURE_CHORD_WINDOW_MS = 350L
-        private const val GESTURE_MAX_TAP_DURATION_MS = 400L
+        private const val GESTURE_CHORD_WINDOW_MS = 450L
+        private const val GESTURE_MAX_TAP_DURATION_MS = 500L
         private const val MIN_ZOOM = 0.25f
         private const val MAX_ZOOM = 5.0f
     }
