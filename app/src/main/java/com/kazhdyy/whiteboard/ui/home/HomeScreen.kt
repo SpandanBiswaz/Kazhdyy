@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -89,12 +91,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.kazhdyy.whiteboard.BuildConfig
 import com.kazhdyy.whiteboard.R
 import com.kazhdyy.whiteboard.model.BoardSummary
 import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_TITLE
 import com.kazhdyy.whiteboard.model.StrokeData
 import com.kazhdyy.whiteboard.ui.board.StrokeMiniPreviewCanvas
 import com.kazhdyy.whiteboard.ui.theme.KazhdyyTokens
+import com.kazhdyy.whiteboard.update.AppUpdateInfo
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -113,6 +117,9 @@ private val SUBJECT_DOT_COLORS = listOf(
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
+    availableUpdate: AppUpdateInfo? = null,
+    onAcceptUpdate: (AppUpdateInfo) -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
     onCreateBoard: (customName: String?) -> Unit,
     onOpenBoard: (boardId: String) -> Unit,
     onRenameBoard: (boardId: String, newTitle: String) -> Unit,
@@ -312,6 +319,93 @@ fun HomeScreen(
             },
         )
     }
+
+    availableUpdate?.let { update ->
+        UpdateAvailableDialog(
+            update = update,
+            onConfirm = { onAcceptUpdate(update) },
+            onDismiss = onDismissUpdate,
+        )
+    }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    update: AppUpdateInfo,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val notesScroll = rememberScrollState()
+    val currentVersionClean = BuildConfig.VERSION_NAME.substringBefore('-')
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF13161D),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.border(
+            width = 1.dp,
+            color = Color.White.copy(alpha = 0.12f),
+            shape = RoundedCornerShape(16.dp),
+        ),
+        title = {
+            Text(
+                text = "New Update Found (v${update.versionName})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Do you want to update to Kazhdyy v${update.versionName}?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFE5E7EB),
+                )
+                Text(
+                    text = "Current: v$currentVersionClean  →  Latest: v${update.versionName}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF60A5FA),
+                )
+                if (update.releaseNotes.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF0B0D11),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp),
+                    ) {
+                        Text(
+                            text = update.releaseNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = KazhdyyTokens.TextSecondary,
+                            modifier = Modifier
+                                .verticalScroll(notesScroll)
+                                .padding(10.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF3B82F6),
+                    contentColor = Color.White,
+                ),
+                shape = RoundedCornerShape(8.dp),
+            ) {
+                Text("Yes", fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("No", color = KazhdyyTokens.TextSecondary)
+            }
+        },
+    )
 }
 
 @Composable
@@ -844,7 +938,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "v2.2.2",
+                            text = "v2.2.3",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = KazhdyyTokens.AccentCobaltSoft,

@@ -4,6 +4,13 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 
 ---
 
+## v2.2.3
+- **Automatic GitHub Release Update Checker:** Checks `SpandanBiswaz/Kazhdyy` silently in the background every time the app opens using lightweight `HttpURLConnection` + `org.json.JSONObject` (zero extra networking libraries, stays strictly under 100 MB RAM).
+- **In-App Update Found Prompt:** When a newer release is available, a clean dark-slate dialog displays the latest version, current version comparison, and scrollable GitHub release notes with **Yes / No** buttons.
+- **One-Tap Download & Install:** Tapping **Yes** downloads `Kazhdyy-universal.apk` via Android `DownloadManager` and launches the installer via `FileProvider` (handling Android 8+ install permissions cleanly, with `ACTION_VIEW` fallback).
+- **Session-Only Dismissal:** Tapping **No** dismisses the prompt for the current session only — it checks and prompts again on the next app launch.
+- Bumped app version to **`2.2.3` (`versionCode = 7`)**, updated the About dialog label to **`v2.2.3`**, and synced `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
 ## v2.2.2
 - **Pinned PDF Card on the Whiteboard:** PDFs now act like a stuck document card sized to their actual page aspect ratio instead of filling the whole screen. Touches outside the PDF card pass straight through to the canvas so you can draw, erase, and write freely around and beside the PDF.
 - **Exact Zoomed PDF Ink Alignment:** Fixed `TransformOrigin(0f, 0f)` pivot and shared `(0, 0)` origin with `WhiteboardCanvasView` so zoomed drawing lands directly under your fingertip at every zoom level (including 2×).

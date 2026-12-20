@@ -2,7 +2,7 @@
 
 **Kazhdyy** (`com.kazhdyy.whiteboard`) — A lightweight, low-latency Android whiteboard & Class 10 NCERT study companion built for horizontal school smartboards (2–4 GB RAM) and mobile phones.
 
-> **`v2.2.1`** • **© Class X-C 2026-27** • Developed by **Spandan Biswas**
+> **`v2.2.3`** • **© Class X-C 2026-27** • Developed by **Spandan Biswas**
 
 ---
 
@@ -12,12 +12,13 @@
 - Responsive obsidian-slate grid (`#111318`) with live stroke previews (`home_bg.jpg` backdrop at `0.65f` alpha).
 - Isolated per-subject storage (`filesDir/kazhdyy_boards/board_<id>.json`).
 - Real-time search, filters (`All`, `Recent`, `Starred`), and instant **Untitled** board creation.
+- **Automatic GitHub Release Update Checker:** Checks `SpandanBiswaz/Kazhdyy` releases silently in the background on every app launch using only `HttpURLConnection` + `org.json.JSONObject` (zero extra networking libraries). When a newer version is available, prompts with release notes and one-tap **Yes / No** download & install via `DownloadManager` + `FileProvider`.
 
 ### Smooth Two-Layer Canvas
 - Cached offscreen bitmap + live Bézier-smoothed ink for responsive writing on low-end smartboards.
-- **Pen / Highlighter / Eraser / Vanishing Laser Pointer** with a dedicated **Zoom/Pan** tool across single-board and dual-board docks.
+- **Pen / Highlighter / Eraser / Vanishing Laser Pointer** with a dedicated **Zoom & Move** tool across single-board docks, dual-board docks, and the Pen popover.
 - **Palm-to-Erase** for temporary quick-erasing without switching the active toolbar tool.
-- Instant **2-finger Undo / 3-finger Redo** and **2-finger pinch-to-zoom** while writing.
+- Instant **2-finger Undo / 3-finger Redo** (`< 220ms` quick tap) and **2-finger pinch-to-zoom** while writing.
 - **10-second dirty-flag atomic auto-save** via `AtomicFileStore.kt`.
 
 ### True Independent Dual Board Mode
@@ -26,7 +27,7 @@
 
 ### Attached NCERT & Local PDF Layer
 - Built-in **Class 10 NCERT chapter catalog** (Mathematics, Science, and full Social Science: History, Geography, Civics, Economics) plus local PDF picker (`ACTION_OPEN_DOCUMENT`).
-- Pinned directly to the whiteboard canvas with **unified zoom/pan**, **Draw / Pan** mode toggle, and **Snip-to-Board**.
+- Acts as a **pinned document card** sized to actual page aspect ratio with touch pass-through outside the card, **unified zoom/pan** (`TransformOrigin(0f, 0f)`), attached control strip, resize handle, **Draw / Pan** mode toggle, and **Snip-to-Board**.
 - Lazy single-page `PdfRenderer` caching using **`Bitmap.Config.ARGB_8888`** (required by Android's `PdfRenderer`), capped at **`1080×1440`** with deferred `.recycle()` to stay under **100 MB RAM**.
 
 ### Compact Extra Tools Popover
@@ -53,13 +54,13 @@ copy /Y "app\build\outputs\apk\release\app-release.apk" "Kazhdyy-universal.apk"
 ## Repository Docs
 
 - [AGENTS.md](AGENTS.md) — Shared AI model handbook, `< 100 MB` RAM guardrails, architecture map, and documentation protocol.
-- [UPDATES.md](UPDATES.md) — User-facing changelog and version history (`v1.9` → `v2.2.1`).
+- [UPDATES.md](UPDATES.md) — User-facing changelog and version history (`v1.9` → `v2.2.3`).
 - [SELF.md](SELF.md) — Engineering diary documenting root causes, subtle invariants, and device-test watch items.
 
 ---
 
 ## Credits & Version
 
-- **Version:** `v2.2.1`
+- **Version:** `v2.2.3`
 - **Copyright:** `© Class X-C 2026-27`
 - **Developer:** **Spandan Biswas**

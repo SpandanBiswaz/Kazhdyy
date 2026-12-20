@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +17,8 @@ import com.kazhdyy.whiteboard.ui.board.WhiteboardScreen
 import com.kazhdyy.whiteboard.ui.home.HomeScreen
 import com.kazhdyy.whiteboard.ui.home.HomeViewModel
 import com.kazhdyy.whiteboard.ui.theme.KazhdyyTheme
+import com.kazhdyy.whiteboard.update.AppUpdateChecker
+import com.kazhdyy.whiteboard.update.AppUpdateInfo
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -34,11 +37,29 @@ class MainActivity : ComponentActivity() {
                 )
                 val uiState by homeViewModel.uiState.collectAsState()
                 var activeBoardId by rememberSaveable { mutableStateOf<String?>(null) }
+                var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+                var updateDismissedForSession by remember { mutableStateOf(false) }
+
+                // Check silently in the background every time the app opens (no persisted skip).
+                LaunchedEffect(Unit) {
+                    val found = AppUpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+                    if (found != null) {
+                        availableUpdate = found
+                    }
+                }
 
                 val currentBoardId = activeBoardId
                 if (currentBoardId == null) {
                     HomeScreen(
                         uiState = uiState,
+                        availableUpdate = if (updateDismissedForSession) null else availableUpdate,
+                        onAcceptUpdate = { info ->
+                            updateDismissedForSession = true
+                            AppUpdateChecker.startDownloadAndInstall(this@MainActivity, info)
+                        },
+                        onDismissUpdate = {
+                            updateDismissedForSession = true
+                        },
                         onCreateBoard = { customName ->
                             homeViewModel.createAndOpenBoard(customName) { createdId ->
                                 activeBoardId = createdId

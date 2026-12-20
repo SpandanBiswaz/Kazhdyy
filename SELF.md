@@ -65,3 +65,31 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 6m 3s`, 50 actionable tasks).
 - Copied `app\build\outputs\apk\release\app-release.apk` → `Kazhdyy-universal.apk`.
 - Bumped `app/build.gradle.kts` to `versionCode = 6`, `versionName = "2.2.2"` and `HomeScreen.kt` About label to `"v2.2.2"`.
+
+---
+
+## v2.2.3 Auto-Update Checker (2026-12-20)
+### Implementation Notes
+- **Zero-bloat networking (`AppUpdateChecker.kt`):**
+  - Uses standard `HttpURLConnection` + `org.json.JSONObject` on `Dispatchers.IO` with `connectTimeout = 5000`, `readTimeout = 5000`, and `Accept: application/vnd.github+json` (NO Retrofit/OkHttp added; keeps RAM strictly under 100 MB).
+  - Parses `tag_name` (strips leading `v`/`V`), `body`, `html_url`, and prefers `Kazhdyy-universal.apk` asset URL with fallback to the first `.apk` asset.
+  - Compares numeric semantic segments (`major.minor.patch`) so `2.2.10 > 2.2.3` and ignores qualifiers after `-`/`+` (e.g. `-debug`).
+  - Fails silently (returns `null`) on offline, timeout, rate limit, non-200 status, or parse errors.
+- **Session-only prompt (`MainActivity.kt`, `HomeScreen.kt`):**
+  - Runs silently inside `LaunchedEffect(Unit)` every time the app opens.
+  - Shows a dark-slate `AlertDialog` (`#13161D`, `1dp` white @ 12% border, `#3B82F6` `Yes` button) with scrollable release notes.
+  - `No` sets session-only state (`updateDismissedForSession = true`) — never persisted, so it prompts again on the next launch.
+- **Download & Install (`AndroidManifest.xml`, `file_paths.xml`, `AppUpdateChecker.kt`):**
+  - Added `REQUEST_INSTALL_PACKAGES` permission (alongside existing `INTERNET`) and `<external-files-path name="kazhdyy_updates" path="Download/" />` in `file_paths.xml`.
+  - Uses `DownloadManager` + one-shot `BroadcastReceiver` (`RECEIVER_EXPORTED`) to launch `FileProvider` APK install on completion; handles Android 8+ `canRequestPackageInstalls()` via `ACTION_MANAGE_UNKNOWN_APP_SOURCES` and falls back to `Intent.ACTION_VIEW` on the URL if needed.
+- **Unit Tests:** Added `AppUpdateCheckerTest.kt` covering numeric version comparison, preferred APK asset selection, fallback APK selection, and malformed JSON handling.
+
+### Things to Watch on Device
+- Test on Android 8+ smartboard hardware to verify the `ACTION_MANAGE_UNKNOWN_APP_SOURCES` flow (first-time update install permission prompt).
+- Verify that `DownloadManager` completion broadcast fires promptly when the app stays foregrounded vs. backgrounded.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 33s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 30s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `Kazhdyy-universal.apk`.
+- Bumped `app/build.gradle.kts` to `versionCode = 7`, `versionName = "2.2.3"` and synced `HomeScreen.kt`, `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.

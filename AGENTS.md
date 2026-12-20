@@ -23,7 +23,8 @@ Every AI model working in this repository MUST read `AGENTS.md`, `UPDATES.md`, a
   - Never leave stubs, TODO placeholders, or partial refactors.
 
 ## 3. Architecture Map
-- `app/src/main/java/com/kazhdyy/whiteboard/ui/home/HomeScreen.kt` — Home gallery, board cards, About dialog, `home_bg.jpg` backdrop.
+- `app/src/main/java/com/kazhdyy/whiteboard/ui/home/HomeScreen.kt` — Home gallery, board cards, About dialog, Update Found dialog, `home_bg.jpg` backdrop.
+- `app/src/main/java/com/kazhdyy/whiteboard/update/AppUpdateChecker.kt` — Lightweight GitHub Release update checker (`HttpURLConnection` + `org.json.JSONObject`), `DownloadManager` + `FileProvider` APK installer.
 - `app/src/main/java/com/kazhdyy/whiteboard/ui/board/WhiteboardScreen.kt` — Main board UI, `CenterToolDock` call sites (single & dual board), overlays, PDF docking.
 - `app/src/main/java/com/kazhdyy/whiteboard/canvas/WhiteboardCanvasView.kt` — Core ink/touch engine, palm-to-erase, scratch-out gesture, zoom/pan transform, rendering.
 - `app/src/main/java/com/kazhdyy/whiteboard/ui/board/WhiteboardViewModel.kt` — Board state, tool state, undo/redo, dirty-flag auto-save orchestration.
@@ -46,10 +47,10 @@ copy /Y "app\build\outputs\apk\release\app-release.apk" "Kazhdyy-universal.apk"
 - Do **NOT** commit `.apk` files into git history (keep them ignored via `.gitignore`).
 - After every verified build (`compileDebugKotlin`, `testDebugUnitTest`, `assembleRelease`):
   1. Copy `app\build\outputs\apk\release\app-release.apk` to `Kazhdyy-universal.apk`.
-  2. Update `UPDATES.md` (user-facing changelog) and `SELF.md` (engineering diary).
+  2. Update **`README.md`**, **`UPDATES.md`** (user-facing changelog), and **`SELF.md`** (engineering diary).
   3. Commit and push source + docs to `origin main`:
      `git add . && git commit -m "vX.Y.Z: <short summary>" && git push origin main`
-  4. **Publish a GitHub Release** for tag `vX.Y.Z` attaching `Kazhdyy-universal.apk` with the latest `UPDATES.md` section as the release notes:
+  4. **Publish a GitHub Release** for tag `vX.Y.Z` attaching `Kazhdyy-universal.apk` with the latest `UPDATES.md` section as the release update log:
      - If `gh` CLI is installed and authenticated, run:
        `gh release create vX.Y.Z Kazhdyy-universal.apk --title "Kazhdyy vX.Y.Z" --notes-file <release_notes.md>`
      - If `gh` is NOT installed, print the exact ready-to-paste release title, tag, and markdown notes so the user can drag-and-drop `Kazhdyy-universal.apk` onto `https://github.com/SpandanBiswaz/Kazhdyy/releases/new`.

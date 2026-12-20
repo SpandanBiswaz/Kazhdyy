@@ -6,4 +6,7 @@
     <files-path
         name="kazhdyy_snips"
         path="snips/" />
+    <external-files-path
+        name="kazhdyy_updates"
+        path="Download/" />
 </paths>
