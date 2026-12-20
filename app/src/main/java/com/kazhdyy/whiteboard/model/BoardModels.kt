@@ -72,9 +72,10 @@ data class StudyTapeItem(
 data class BoardImageSnip(
     val id: String,
     val imagePath: String,
-    val xFraction: Float = 0.14f,
-    val yFraction: Float = 0.20f,
-    val widthFraction: Float = 0.32f,
+    val xFraction: Float = 0.10f,
+    val yFraction: Float = 0.16f,
+    val widthFraction: Float = 0.34f,
+    val aspectRatio: Float = 0f,
 )
 
 data class BoardPage(

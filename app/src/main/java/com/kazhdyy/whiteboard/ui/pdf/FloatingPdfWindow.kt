@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,7 +58,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -115,6 +119,7 @@ fun FloatingPdfWindow(
     onToggleMinimized: (Boolean) -> Unit,
     onClose: () -> Unit,
     onSnipToBoard: () -> Unit,
+    onSnipRegionToBoard: (leftFrac: Float, topFrac: Float, rightFrac: Float, bottomFrac: Float) -> Unit = { _, _, _, _ -> },
     onPdfStrokeCommitted: () -> Unit,
     onSelectDarkInkForPdf: () -> Unit,
     modifier: Modifier = Modifier,
@@ -130,6 +135,9 @@ fun FloatingPdfWindow(
     var interactionMode by remember { mutableStateOf(PdfInteractionMode.ANNOTATE) }
     var stripSize by remember { mutableStateOf(IntSize.Zero) }
     var lastSyncedPage by remember(attachment.sourceUriOrPath) { mutableIntStateOf(-1) }
+    var isSnipping by remember(attachment.sourceUriOrPath) { mutableStateOf(false) }
+    var snipStart by remember(attachment.sourceUriOrPath, attachment.currentPage) { mutableStateOf<Offset?>(null) }
+    var snipEnd by remember(attachment.sourceUriOrPath, attachment.currentPage) { mutableStateOf<Offset?>(null) }
 
     val toolbarWantsPanZoom = activeToolbarState.selectedTool == BoardTool.PAN ||
         activeToolbarState.selectedTool == BoardTool.SELECT ||
@@ -141,6 +149,7 @@ fun FloatingPdfWindow(
     val latestPanX by rememberUpdatedState(panOffsetX)
     val latestPanY by rememberUpdatedState(panOffsetY)
     val latestEffectivePanZoom by rememberUpdatedState(effectivePanZoom)
+    val latestIsSnipping by rememberUpdatedState(isSnipping)
     val latestOnViewportChanged by rememberUpdatedState(onViewportChanged)
     val latestOnGeometryChanged by rememberUpdatedState(onGeometryChanged)
     val latestAttachment by rememberUpdatedState(attachment)
@@ -303,6 +312,7 @@ fun FloatingPdfWindow(
                             do {
                                 val event = awaitPointerEvent()
                                 val pressedCount = event.changes.count { it.pressed }
+                                if (latestIsSnipping) continue
                                 val wantsPan = latestEffectivePanZoom
                                 if (wantsPan) {
                                     val zoomChange = event.calculateZoom()
@@ -428,7 +438,7 @@ fun FloatingPdfWindow(
                 }
 
                 // Subtle bottom-right resize handle on the PDF card
-                if (!simpleViewEnabled) {
+                if (!simpleViewEnabled && !isSnipping) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -457,6 +467,159 @@ fun FloatingPdfWindow(
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(Color(0xFF3B82F6).copy(alpha = 0.72f)),
                         )
+                    }
+                }
+
+                // Custom Region Snip Overlay (freeform drag rectangle + Snip / Full Page / Cancel pills)
+                if (isSnipping && safeBmp != null) {
+                    val hasValidSelection = run {
+                        val s = snipStart
+                        val e = snipEnd
+                        s != null && e != null && abs(e.x - s.x) >= 16f && abs(e.y - s.y) >= 16f
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(attachment.currentPage, scaledWpx, scaledHpx) {
+                                detectDragGestures(
+                                    onDragStart = { offset ->
+                                        val cx = offset.x.coerceIn(0f, size.width.toFloat().coerceAtLeast(1f))
+                                        val cy = offset.y.coerceIn(0f, size.height.toFloat().coerceAtLeast(1f))
+                                        snipStart = Offset(cx, cy)
+                                        snipEnd = Offset(cx, cy)
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val cx = change.position.x.coerceIn(0f, size.width.toFloat().coerceAtLeast(1f))
+                                        val cy = change.position.y.coerceIn(0f, size.height.toFloat().coerceAtLeast(1f))
+                                        snipEnd = Offset(cx, cy)
+                                    },
+                                )
+                            },
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val dimColor = Color.Black.copy(alpha = 0.45f)
+                            val s = snipStart
+                            val e = snipEnd
+                            if (s == null || e == null) {
+                                drawRect(color = dimColor)
+                            } else {
+                                val left = minOf(s.x, e.x).coerceIn(0f, size.width)
+                                val top = minOf(s.y, e.y).coerceIn(0f, size.height)
+                                val right = maxOf(s.x, e.x).coerceIn(left, size.width)
+                                val bottom = maxOf(s.y, e.y).coerceIn(top, size.height)
+                                // Top dim
+                                if (top > 0f) {
+                                    drawRect(dimColor, Offset.Zero, Size(size.width, top))
+                                }
+                                // Bottom dim
+                                if (bottom < size.height) {
+                                    drawRect(dimColor, Offset(0f, bottom), Size(size.width, size.height - bottom))
+                                }
+                                // Left dim
+                                if (left > 0f && bottom > top) {
+                                    drawRect(dimColor, Offset(0f, top), Size(left, bottom - top))
+                                }
+                                // Right dim
+                                if (right < size.width && bottom > top) {
+                                    drawRect(dimColor, Offset(right, top), Size(size.width - right, bottom - top))
+                                }
+                                // Crisp #3B82F6 selection border
+                                drawRect(
+                                    color = Color(0xFF3B82F6),
+                                    topLeft = Offset(left, top),
+                                    size = Size((right - left).coerceAtLeast(1f), (bottom - top).coerceAtLeast(1f)),
+                                    style = Stroke(width = 2.dp.toPx()),
+                                )
+                            }
+                        }
+
+                        // Tiny Snip / Full Page / Cancel pill buttons right beneath selection
+                        val selLeft = if (snipStart != null && snipEnd != null) minOf(snipStart!!.x, snipEnd!!.x) else scaledWpx * 0.5f
+                        val selBottom = if (snipStart != null && snipEnd != null) maxOf(snipStart!!.y, snipEnd!!.y) else with(density) { 12.dp.toPx() }
+                        val pillGapPx = with(density) { 6.dp.toPx() }
+                        val pillBarMaxX = (scaledWpx - with(density) { 210.dp.toPx() }).coerceAtLeast(8f)
+                        val pillBarMaxY = (scaledHpx - with(density) { 38.dp.toPx() }).coerceAtLeast(8f)
+                        val pillX = selLeft.coerceIn(8f, pillBarMaxX)
+                        val pillY = (selBottom + pillGapPx).coerceIn(8f, pillBarMaxY)
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.offset { IntOffset(pillX.roundToInt(), pillY.roundToInt()) },
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (hasValidSelection) Color(0xFF3B82F6) else Color(0xFF1F2937).copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = if (hasValidSelection) 0.25f else 0.12f)),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(enabled = hasValidSelection) {
+                                        val s = snipStart ?: return@clickable
+                                        val e = snipEnd ?: return@clickable
+                                        val w = scaledWpx.coerceAtLeast(1f)
+                                        val h = scaledHpx.coerceAtLeast(1f)
+                                        val lf = (minOf(s.x, e.x) / w).coerceIn(0f, 1f)
+                                        val tf = (minOf(s.y, e.y) / h).coerceIn(0f, 1f)
+                                        val rf = (maxOf(s.x, e.x) / w).coerceIn(0f, 1f)
+                                        val bf = (maxOf(s.y, e.y) / h).coerceIn(0f, 1f)
+                                        isSnipping = false
+                                        snipStart = null
+                                        snipEnd = null
+                                        onSnipRegionToBoard(lf, tf, rf, bf)
+                                    },
+                            ) {
+                                Text(
+                                    text = "Snip",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (hasValidSelection) Color.White else Color(0xFF9CA3AF),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0xFF14171D).copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        isSnipping = false
+                                        snipStart = null
+                                        snipEnd = null
+                                        onSnipToBoard()
+                                    },
+                            ) {
+                                Text(
+                                    text = "Full Page",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFE5E7EB),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0xFF14171D).copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        isSnipping = false
+                                        snipStart = null
+                                        snipEnd = null
+                                    },
+                            ) {
+                                Text(
+                                    text = "Cancel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFD1D5DB),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -586,19 +749,27 @@ fun FloatingPdfWindow(
                             )
                         }
 
-                        // Snip button
+                        // Snip button (toggles freeform region snip mode over the PDF page)
                         Surface(
                             shape = RoundedCornerShape(7.dp),
-                            color = Color(0xFF262A33),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                            color = if (isSnipping) Color(0xFF3B82F6).copy(alpha = 0.30f) else Color(0xFF262A33),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSnipping) Color(0xFF3B82F6) else Color.White.copy(alpha = 0.1f),
+                            ),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(7.dp))
-                                .clickable(onClick = onSnipToBoard),
+                                .clickable {
+                                    isSnipping = !isSnipping
+                                    snipStart = null
+                                    snipEnd = null
+                                },
                         ) {
                             Text(
                                 text = "Snip",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFF3F4F6),
+                                fontWeight = if (isSnipping) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSnipping) Color(0xFF93C5FD) else Color(0xFFF3F4F6),
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             )
                         }

@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import kotlin.math.roundToInt
 
 enum class TextModelStatus {
     UNKNOWN,
@@ -831,21 +832,55 @@ class WhiteboardViewModel(
     }
 
     fun snipCurrentPdfPageToBoard(context: Context) {
+        snipCurrentPdfRegionToBoard(context, 0f, 0f, 1f, 1f)
+    }
+
+    fun snipCurrentPdfRegionToBoard(
+        context: Context,
+        leftFrac: Float,
+        topFrac: Float,
+        rightFrac: Float,
+        bottomFrac: Float,
+    ) {
         val pdf = _uiState.value.pdfAttachment ?: return
+        val safeLeft = minOf(leftFrac, rightFrac).coerceIn(0f, 1f)
+        val safeTop = minOf(topFrac, bottomFrac).coerceIn(0f, 1f)
+        val safeRight = maxOf(leftFrac, rightFrac).coerceIn(0f, 1f)
+        val safeBottom = maxOf(topFrac, bottomFrac).coerceIn(0f, 1f)
+
         viewModelScope.launch {
-            val snipPath = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 val renderer = LazyPdfPageRenderer(context.applicationContext)
                 try {
                     renderer.open(pdf.sourceUriOrPath)
-                    val bmp = renderer.renderPage(pdf.currentPage, 1080) ?: return@withContext null
-                    val dir = File(context.filesDir, "snips").apply { mkdirs() }
-                    val out = File(dir, "snip_${UUID.randomUUID().toString().take(8)}.png")
-                    FileOutputStream(out).use { fos ->
-                        bmp.compress(Bitmap.CompressFormat.PNG, 95, fos)
-                        fos.flush()
+                    val src = renderer.renderPage(pdf.currentPage, 1080) ?: return@withContext null
+                    val cropX = (safeLeft * src.width).roundToInt().coerceIn(0, (src.width - 1).coerceAtLeast(0))
+                    val cropY = (safeTop * src.height).roundToInt().coerceIn(0, (src.height - 1).coerceAtLeast(0))
+                    val cropRight = (safeRight * src.width).roundToInt().coerceIn(cropX + 1, src.width)
+                    val cropBottom = (safeBottom * src.height).roundToInt().coerceIn(cropY + 1, src.height)
+                    val cropW = (cropRight - cropX).coerceAtLeast(1)
+                    val cropH = (cropBottom - cropY).coerceAtLeast(1)
+                    val isFullPage = cropX == 0 && cropY == 0 && cropW == src.width && cropH == src.height
+                    val cropped = if (isFullPage) {
+                        src
+                    } else {
+                        Bitmap.createBitmap(src, cropX, cropY, cropW, cropH)
                     }
-                    out.absolutePath
-                } catch (e: Exception) {
+                    try {
+                        val dir = File(context.filesDir, "snips").apply { mkdirs() }
+                        val out = File(dir, "snip_${UUID.randomUUID().toString().take(8)}.png")
+                        FileOutputStream(out).use { fos ->
+                            cropped.compress(Bitmap.CompressFormat.PNG, 95, fos)
+                            fos.flush()
+                        }
+                        val aspect = cropW.toFloat() / cropH.toFloat().coerceAtLeast(1f)
+                        out.absolutePath to aspect
+                    } finally {
+                        if (!isFullPage && !cropped.isRecycled) {
+                            cropped.recycle()
+                        }
+                    }
+                } catch (_: Exception) {
                     // Corrupted/invalid PDF or render failure — fail silently,
                     // never crash the board.
                     null
@@ -853,13 +888,20 @@ class WhiteboardViewModel(
                     runCatching { renderer.close() }
                 }
             }
-            if (snipPath != null) {
+            if (result != null) {
+                val (snipPath, aspectRatio) = result
+                val defaultWidthFraction = when {
+                    aspectRatio < 0.85f -> 0.24f
+                    aspectRatio > 2.0f -> 0.40f
+                    else -> 0.32f
+                }
                 val snip = BoardImageSnip(
                     id = UUID.randomUUID().toString(),
                     imagePath = snipPath,
-                    xFraction = 0.10f,
-                    yFraction = 0.18f,
-                    widthFraction = 0.34f,
+                    xFraction = 0.08f,
+                    yFraction = 0.16f,
+                    widthFraction = defaultWidthFraction,
+                    aspectRatio = aspectRatio,
                 )
                 updateActivePage { page ->
                     page.copy(imageSnips = page.imageSnips + snip)

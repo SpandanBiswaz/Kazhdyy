@@ -160,3 +160,30 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 48s`, 50 actionable tasks).
 - Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v2.2.6.apk`.
 - Bumped `app/build.gradle.kts` to `versionCode = 10`, `versionName = "2.2.6"` and synced `HomeScreen.kt`, `README.md`, `UPDATES.md`, and `SELF.md`.
+
+---
+
+## v3 Custom Region Snip, Unstretched Zoomable Snips, In-App Updater & Clean Versioning (2026-12-20)
+### Changes Made
+1. **Custom Region Snip Tool (`FloatingPdfWindow.kt`, `WhiteboardViewModel.kt`):**
+   - Added a freeform drag-rectangle snip overlay inside the PDF card **without touching** the zoomed PDF layout (`wrapContentSize` / `offset` / `requiredSize` / `ContentScale.FillBounds`) or `PdfInkOverlayView.kt`.
+   - Draws a translucent dark dim (`0.45f`) outside the selection, a `#3B82F6` `2.dp` border, and tiny **`Snip` / `Full Page` / `Cancel`** pills beneath the selection.
+   - Added `snipCurrentPdfRegionToBoard(context, leftFrac, topFrac, rightFrac, bottomFrac)` cropping safely via `Bitmap.createBitmap` with bounds clamping and immediate `.recycle()` of temporary cropped bitmaps. `snipCurrentPdfPageToBoard` delegates to `(0f, 0f, 1f, 1f)`.
+2. **Unstretched, Zoomable Snips on Board (`BoardModels.kt`, `BoardJsonCodec.kt`, `ClassroomOverlays.kt`):**
+   - Added `aspectRatio: Float` (`"ar"` in JSON) to `BoardImageSnip` with legacy bitmap-dimension fallback (`0f`).
+   - Rendered snips inside `PageItemsOverlayLayer` using the unified world coordinate transform (`zoomScale`, `panOffsetX`, `panOffsetY`), `wrapContentSize(unbounded = true)` + `requiredSize`, and `ContentScale.Fit`. Moving and resizing divide deltas by `safeZoom`, locking aspect ratio at every zoom level.
+   - Spawned snips at comfortable default width fractions (`0.24f` portrait / `0.32f` normal / `0.40f` wide).
+3. **In-App Update Progress Bar & App-Private Caching (`AppUpdateChecker.kt`, `AppUpdateCheckerTest.kt`, `HomeScreen.kt`):**
+   - Removed `DownloadManager` and external-browser fallback completely.
+   - Streamed APKs strictly in-app on `Dispatchers.IO` (`HttpURLConnection`, `instanceFollowRedirects = true`, `8 KB` buffer) to app-private `File(context.filesDir, "updates/kazhdyy-vX.Y.apk")` using atomic `.part` → `.apk` rename.
+   - Added `DownloadProgress(bytesRead, totalBytes, percent)` emitted on `Dispatchers.Main` for the cobalt `LinearProgressIndicator` + `Downloading… XX%` in `UpdateAvailableDialog`.
+   - Added shared `getCachedUpdateApk(context, expectedVersionName)` checking existence, `length() > 1_000_000L`, and non-null `getPackageArchiveInfo(...)`; used by both `UpdateAvailableDialog` and `AboutDialog` (`Ready to restart (vX.Y)` + `Restart`).
+   - Updated APK regex to `^kazhdyy-v\d+(\.\d+)*\.apk$` (and extraction regex `^kazhdyy-v(\d+(?:\.\d+)*)\.apk$`) to support `v3` → `v3.1` → … → `v3.9` → `v4.0` with numeric comparison.
+4. **Removed Duplicate Pan Mode (`WhiteboardScreen.kt`):**
+   - Removed the duplicate **Pan** `ModeChoiceTile` from `RefSelectPopover` so **Pan** lives solely in the dock.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 7s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 1s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v3.apk`.
+- Bumped `app/build.gradle.kts` to `versionCode = 11`, `versionName = "3.0"`, About label to `v3`, and synced `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.

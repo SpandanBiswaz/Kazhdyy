@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -103,18 +105,27 @@ fun PageItemsOverlayLayer(
         val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        // 1. PDF Image Snips pinned onto board
+        // 1. PDF Image Snips pinned onto board (unified world coordinate transform + locked aspect ratio)
+        val safeZoomSnip = zoomScale.coerceIn(0.25f, 5.0f)
         for (snip in imageSnips) {
             val bmp = remember(snip.imagePath) {
                 if (File(snip.imagePath).exists()) BitmapFactory.decodeFile(snip.imagePath) else null
             }
             if (bmp != null) {
-                var xf by remember(snip.id) { mutableFloatStateOf(snip.xFraction) }
-                var yf by remember(snip.id) { mutableFloatStateOf(snip.yFraction) }
-                var wf by remember(snip.id) { mutableFloatStateOf(snip.widthFraction) }
-                val wPx = (containerW * wf).coerceAtLeast(100f * density.density)
-                val aspect = bmp.height.toFloat() / bmp.width.coerceAtLeast(1).toFloat()
-                val hPx = wPx * aspect
+                var xf by remember(snip.id, snip.xFraction) { mutableFloatStateOf(snip.xFraction) }
+                var yf by remember(snip.id, snip.yFraction) { mutableFloatStateOf(snip.yFraction) }
+                var wf by remember(snip.id, snip.widthFraction) { mutableFloatStateOf(snip.widthFraction) }
+                val aspect = if (snip.aspectRatio > 0.05f && snip.aspectRatio < 20f) {
+                    snip.aspectRatio
+                } else {
+                    bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
+                }
+                val worldWPx = (containerW * wf).coerceAtLeast(80f * density.density)
+                val worldHPx = worldWPx / aspect
+                val scaledWPx = worldWPx * safeZoomSnip
+                val scaledHPx = worldHPx * safeZoomSnip
+                val screenX = (containerW * xf) * safeZoomSnip + panOffsetX
+                val screenY = (containerH * yf) * safeZoomSnip + panOffsetY
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -124,19 +135,20 @@ fun PageItemsOverlayLayer(
                         if (simpleViewEnabled) Color.Transparent else KazhdyyTokens.BorderStrong,
                     ),
                     modifier = Modifier
+                        .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                         .offset {
-                            IntOffset((containerW * xf).roundToInt(), (containerH * yf).roundToInt())
+                            IntOffset(screenX.roundToInt(), screenY.roundToInt())
                         }
-                        .size(
-                            width = with(density) { wPx.toDp() },
-                            height = with(density) { hPx.toDp() },
+                        .requiredSize(
+                            width = with(density) { scaledWPx.toDp() },
+                            height = with(density) { scaledHPx.toDp() },
                         )
-                        .pointerInput(snip.id, containerW, containerH) {
+                        .pointerInput(snip.id, containerW, containerH, safeZoomSnip) {
                             detectDragGestures(
                                 onDrag = { change, drag ->
                                     change.consume()
-                                    xf = (xf + drag.x / containerW).coerceIn(0f, 0.9f)
-                                    yf = (yf + drag.y / containerH).coerceIn(0f, 0.9f)
+                                    xf = (xf + drag.x / (containerW * safeZoomSnip)).coerceIn(-0.4f, 1.2f)
+                                    yf = (yf + drag.y / (containerH * safeZoomSnip)).coerceIn(-0.4f, 1.2f)
                                 },
                                 onDragEnd = { onMoveSnip(snip.id, xf, yf, wf) },
                             )
@@ -146,7 +158,7 @@ fun PageItemsOverlayLayer(
                         Image(
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = "PDF Snip",
-                            contentScale = ContentScale.FillBounds,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
                         if (!simpleViewEnabled) {
@@ -169,12 +181,12 @@ fun PageItemsOverlayLayer(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .size(22.dp)
-                                    .pointerInput(snip.id, containerW) {
+                                    .size(24.dp)
+                                    .pointerInput(snip.id, containerW, safeZoomSnip) {
                                         detectDragGestures(
                                             onDrag = { change, drag ->
                                                 change.consume()
-                                                wf = (wf + drag.x / containerW).coerceIn(0.14f, 0.85f)
+                                                wf = (wf + drag.x / (containerW * safeZoomSnip)).coerceIn(0.10f, 0.75f)
                                             },
                                             onDragEnd = { onMoveSnip(snip.id, xf, yf, wf) },
                                         )

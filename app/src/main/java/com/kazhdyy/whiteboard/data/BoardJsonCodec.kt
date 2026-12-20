@@ -250,6 +250,9 @@ internal object BoardJsonCodec {
                     put("x", s.xFraction.toDouble())
                     put("y", s.yFraction.toDouble())
                     put("w", s.widthFraction.toDouble())
+                    if (s.aspectRatio > 0f) {
+                        put("ar", s.aspectRatio.toDouble())
+                    }
                 }
             )
         }
@@ -263,13 +266,15 @@ internal object BoardJsonCodec {
             val obj = arr.optJSONObject(i) ?: continue
             val path = obj.optString("path")
             if (path.isBlank()) continue
+            val rawAr = obj.optDouble("ar", 0.0).toFloat()
             list.add(
                 BoardImageSnip(
                     id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                     imagePath = path,
                     xFraction = obj.optDouble("x", 0.14).toFloat().coerceIn(0f, 0.9f),
                     yFraction = obj.optDouble("y", 0.20).toFloat().coerceIn(0f, 0.9f),
-                    widthFraction = obj.optDouble("w", 0.32).toFloat().coerceIn(0.12f, 0.85f),
+                    widthFraction = obj.optDouble("w", 0.32).toFloat().coerceIn(0.10f, 0.85f),
+                    aspectRatio = if (rawAr > 0.05f && rawAr < 20f) rawAr else 0f,
                 )
             )
         }

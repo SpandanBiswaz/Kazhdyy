@@ -436,6 +436,9 @@ fun WhiteboardScreen(
                     },
                     onClose = { vm.closePdf() },
                     onSnipToBoard = { vm.snipCurrentPdfPageToBoard(context) },
+                    onSnipRegionToBoard = { lf, tf, rf, bf ->
+                        vm.snipCurrentPdfRegionToBoard(context, lf, tf, rf, bf)
+                    },
                     onPdfStrokeCommitted = { vm.markDirty() },
                     onSelectDarkInkForPdf = { vm.leftController.selectColor(0xFF0F172AL) },
                     modifier = Modifier.fillMaxSize(),
@@ -2535,7 +2538,6 @@ private fun RefSelectPopover(
 
     PopoverCardShell(
         headerDrawableRes = when (toolState.selectedTool) {
-            BoardTool.PAN -> R.drawable.ic_tool_pan
             BoardTool.LASSO -> R.drawable.ic_tool_lasso
             else -> R.drawable.ic_tool_select
         },
@@ -2564,14 +2566,6 @@ private fun RefSelectPopover(
                     accent = DockPalette.AccentBlue,
                     sizeDp = tileDp,
                     onClick = { onSelectToolMode(BoardTool.LASSO) },
-                )
-                ModeChoiceTile(
-                    drawableRes = R.drawable.ic_tool_pan,
-                    label = "Pan",
-                    selected = toolState.selectedTool == BoardTool.PAN,
-                    accent = DockPalette.AccentSky,
-                    sizeDp = tileDp,
-                    onClick = { onSelectToolMode(BoardTool.PAN) },
                 )
             }
 

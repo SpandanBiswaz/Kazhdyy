@@ -362,7 +362,7 @@ private fun UpdateAvailableDialog(
     val currentVersionClean = BuildConfig.VERSION_NAME.substringBefore('-')
 
     var cachedApk by remember(update.versionName) {
-        mutableStateOf(AppUpdateChecker.getCachedApkFile(context, update.versionName))
+        mutableStateOf(AppUpdateChecker.getCachedUpdateApk(context, update.versionName))
     }
     var isDownloading by remember(update.versionName) { mutableStateOf(false) }
     var downloadProgress by remember(update.versionName) { mutableIntStateOf(0) }
@@ -470,7 +470,7 @@ private fun UpdateAvailableDialog(
                         val file = AppUpdateChecker.downloadApkWithProgress(
                             context = context,
                             update = update,
-                            onProgress = { pct -> downloadProgress = pct },
+                            onProgress = { progress -> downloadProgress = progress.percent },
                         )
                         isDownloading = false
                         if (file != null) {
@@ -1055,7 +1055,7 @@ private fun AboutDialog(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "v2.2.6",
+                            text = "v3",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = KazhdyyTokens.AccentCobaltSoft,

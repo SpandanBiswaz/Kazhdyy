@@ -4,6 +4,14 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 
 ---
 
+## v3
+- **Custom Region Snip Tool:** Tapping **`Snip`** on the PDF control strip lets you drag a freeform rectangle of any size directly over the PDF page (with a translucent dark dim, crisp `#3B82F6` border, and tiny **`Snip` / `Full Page` / `Cancel`** pills right beneath your selection).
+- **Unstretched, Zoomable Snips on Board:** Snipped diagrams save their true aspect ratio (`width / height`), spawn at a comfortable size (never stretched across the whole screen), and zoom & pan seamlessly with all whiteboard strokes while keeping aspect ratio locked during resizing.
+- **In-App Update Progress Bar & App-Private APK Caching:** Updates now stream strictly in-app into app-private storage (`filesDir/updates/kazhdyy-vX.Y.apk`) with real `0%–100%` progress inside the Update Found dialog, atomic `.part` → `.apk` rename, validated caching (skipping re-downloads and showing **`Ready to restart (vX.Y)`** + **`Restart`** in the About dialog), and direct `PackageInstaller.Session` installation — with `DownloadManager` / browser fallback removed.
+- **Clean Short Versioning (`v3` → `v3.1` → … → `v3.9` → `v4.0`):** Updated version parsing and release APK matching (`^kazhdyy-v\d+(\.\d+)*\.apk$`) so `v3`, `v3.1`, `v3.10`, and `v4.0` compare numerically.
+- **Removed Duplicate Pan Mode:** Removed the duplicate **Pan** tile from inside the **Selector** tool popover so **Pan** lives cleanly in one place in the dock.
+- Bumped app version to **`3.0` (`versionCode = 11`)**, display label **`v3`**, and updated `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
 ## v2.2.6
 - **Fixed PDF Zoom Letterboxing (True Magnification):** Replaced screen-clamped `Modifier.size(...)` with unbounded `wrapContentSize(Alignment.TopStart, unbounded = true)` + `requiredSize(scaledWDp, scaledHDp)` and `ContentScale.FillBounds` (with exact locked page aspect ratio) so zooming to `200%`, `421%`, or `500%` magnifies the actual PDF text and ink together with zero white side bars and zero offset.
 - Kept `ARGB_8888` and the strict `1080×1440` bitmap cap to stay well under `100 MB RAM` on 2–4 GB smartboards.

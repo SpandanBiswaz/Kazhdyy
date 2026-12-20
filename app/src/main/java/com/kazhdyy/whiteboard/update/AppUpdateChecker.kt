@@ -1,6 +1,5 @@
 package com.kazhdyy.whiteboard.update
 
-import android.app.DownloadManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,11 +8,9 @@ import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import com.kazhdyy.whiteboard.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,6 +27,12 @@ data class AppUpdateInfo(
     val apkDownloadUrl: String?,
 )
 
+data class DownloadProgress(
+    val bytesRead: Long,
+    val totalBytes: Long,
+    val percent: Int,
+)
+
 sealed class UpdateCheckResult {
     data class UpdateAvailable(val info: AppUpdateInfo) : UpdateCheckResult()
     data object UpToDate : UpdateCheckResult()
@@ -37,15 +40,20 @@ sealed class UpdateCheckResult {
 }
 
 /**
- * Lightweight, zero-dependency GitHub Release update checker using only
- * [HttpURLConnection] and [org.json.JSONObject] to keep RAM strictly under 100 MB.
+ * Lightweight, zero-dependency GitHub Release update checker and in-app installer
+ * using only [HttpURLConnection], [org.json.JSONObject], and [PackageInstaller.Session]
+ * to keep RAM strictly under 100 MB.
  */
 object AppUpdateChecker {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/SpandanBiswaz/Kazhdyy/releases/latest"
     private val VERSIONED_APK_REGEX =
-        Regex("""^kazhdyy-v\d+\.\d+\.\d+\.apk$""", RegexOption.IGNORE_CASE)
+        Regex("""^kazhdyy-v\d+(\.\d+)*\.apk$""", RegexOption.IGNORE_CASE)
+    private val VERSION_EXTRACT_REGEX =
+        Regex("""^kazhdyy-v(\d+(?:\.\d+)*)\.apk$""", RegexOption.IGNORE_CASE)
+    private const val UPDATES_SUBDIR = "updates"
+    private const val MIN_VALID_APK_BYTES = 1_000_000L
     private const val CONNECT_TIMEOUT_MS = 5_000
     private const val READ_TIMEOUT_MS = 5_000
 
@@ -165,14 +173,24 @@ object AppUpdateChecker {
         return sanitized.split('.').mapNotNull { it.trim().toIntOrNull() }
     }
 
+    private fun updatesDir(context: Context): File =
+        File(context.filesDir, UPDATES_SUBDIR)
+
     /**
-     * Returns the cached APK file for [versionName] if it exists and passes basic
-     * Android archive validation (`getPackageArchiveInfo`).
+     * Normalizes version labels for APK file naming (`v3.0` -> `3.0`, `3.1` -> `3.1`, `3` -> `3`).
      */
-    fun getCachedApkFile(context: Context, versionName: String): File? {
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return null
-        val file = File(dir, "kazhdyy-v$versionName.apk")
-        if (!file.exists() || file.length() <= 0L) return null
+    private fun sanitizeVersionForFile(versionName: String): String =
+        versionName.trim().trimStart('v', 'V').substringBefore('-').substringBefore('+')
+
+    /**
+     * Shared cache lookup: returns the app-private APK for [expectedVersionName] if it exists,
+     * is larger than 1 MB, and passes Android archive validation (`getPackageArchiveInfo`).
+     */
+    fun getCachedUpdateApk(context: Context, expectedVersionName: String): File? {
+        val cleanVersion = sanitizeVersionForFile(expectedVersionName)
+        if (cleanVersion.isEmpty()) return null
+        val file = File(updatesDir(context), "kazhdyy-v$cleanVersion.apk")
+        if (!file.exists() || file.length() <= MIN_VALID_APK_BYTES) return null
         val valid = runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) != null
@@ -181,11 +199,12 @@ object AppUpdateChecker {
     }
 
     /**
-     * Removes older downloaded `kazhdyy-v*.apk` (and `.part`) files to keep storage lean.
+     * Removes older downloaded `kazhdyy-v*.apk` (and `.part`) files from app-private storage.
      */
     fun cleanupStaleApks(context: Context, keepVersionName: String) {
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return
-        val keepName = "kazhdyy-v$keepVersionName.apk"
+        val dir = updatesDir(context)
+        if (!dir.exists()) return
+        val keepName = "kazhdyy-v${sanitizeVersionForFile(keepVersionName)}.apk"
         dir.listFiles()?.forEach { file ->
             val n = file.name
             if (n.startsWith("kazhdyy-v", ignoreCase = true) &&
@@ -198,28 +217,34 @@ object AppUpdateChecker {
     }
 
     /**
-     * Downloads the release APK on [Dispatchers.IO] with streaming progress (`0..100`),
-     * skipping the download if a valid cached APK already exists.
+     * Streams the release APK strictly in-app on [Dispatchers.IO] into app-private storage
+     * (`filesDir/updates/kazhdyy-vX.Y.apk`) using an 8 KB buffer and atomic `.part` -> `.apk` rename.
+     * Emits real progress (`bytesRead`, `totalBytes`, `percent = 0..100`) on [Dispatchers.Main].
+     * Skips downloading when [getCachedUpdateApk] already holds a valid APK.
      */
     suspend fun downloadApkWithProgress(
         context: Context,
         update: AppUpdateInfo,
-        onProgress: (Int) -> Unit,
+        onProgress: (DownloadProgress) -> Unit,
     ): File? = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
-        cleanupStaleApks(appContext, update.versionName)
+        val cleanVersion = sanitizeVersionForFile(update.versionName)
+        if (cleanVersion.isEmpty()) return@withContext null
 
-        getCachedApkFile(appContext, update.versionName)?.let { cached ->
-            onProgress(100)
+        cleanupStaleApks(appContext, cleanVersion)
+
+        getCachedUpdateApk(appContext, cleanVersion)?.let { cached ->
+            val size = cached.length()
+            withContext(Dispatchers.Main) {
+                onProgress(DownloadProgress(bytesRead = size, totalBytes = size, percent = 100))
+            }
             return@withContext cached
         }
 
         val apkUrl = update.apkDownloadUrl ?: return@withContext null
-        val dir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return@withContext null
-        if (!dir.exists()) dir.mkdirs()
-
-        val finalFile = File(dir, "kazhdyy-v${update.versionName}.apk")
-        val partFile = File(dir, "kazhdyy-v${update.versionName}.apk.part")
+        val finalFile = File(updatesDir(appContext), "kazhdyy-v$cleanVersion.apk")
+        val partFile = File(updatesDir(appContext), "kazhdyy-v$cleanVersion.apk.part")
+        finalFile.parentFile?.mkdirs()
         if (partFile.exists()) runCatching { partFile.delete() }
 
         var connection: HttpURLConnection? = null
@@ -228,7 +253,7 @@ object AppUpdateChecker {
                 requestMethod = "GET"
                 instanceFollowRedirects = true
                 connectTimeout = 10_000
-                readTimeout = 20_000
+                readTimeout = 25_000
                 setRequestProperty("User-Agent", "Kazhdyy-Android/${BuildConfig.VERSION_NAME}")
             }
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
@@ -236,9 +261,11 @@ object AppUpdateChecker {
             }
 
             val totalBytes = connection.contentLengthLong
-            var downloadedBytes = 0L
+            var bytesRead = 0L
             var lastReportedPct = -1
-            onProgress(0)
+            withContext(Dispatchers.Main) {
+                onProgress(DownloadProgress(bytesRead = 0L, totalBytes = totalBytes, percent = 0))
+            }
 
             connection.inputStream.use { input ->
                 partFile.outputStream().use { output ->
@@ -247,12 +274,21 @@ object AppUpdateChecker {
                         val read = input.read(buffer)
                         if (read <= 0) break
                         output.write(buffer, 0, read)
-                        downloadedBytes += read
+                        bytesRead += read
                         if (totalBytes > 0L) {
-                            val pct = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 99)
+                            val pct = ((bytesRead * 100L) / totalBytes).toInt().coerceIn(0, 99)
                             if (pct != lastReportedPct) {
                                 lastReportedPct = pct
-                                onProgress(pct)
+                                val snapBytes = bytesRead
+                                withContext(Dispatchers.Main) {
+                                    onProgress(
+                                        DownloadProgress(
+                                            bytesRead = snapBytes,
+                                            totalBytes = totalBytes,
+                                            percent = pct,
+                                        ),
+                                    )
+                                }
                             }
                         }
                     }
@@ -260,10 +296,12 @@ object AppUpdateChecker {
                 }
             }
 
-            val valid = runCatching {
-                @Suppress("DEPRECATION")
-                appContext.packageManager.getPackageArchiveInfo(partFile.absolutePath, 0) != null
-            }.getOrDefault(false)
+            val valid = partFile.exists() &&
+                partFile.length() > MIN_VALID_APK_BYTES &&
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    appContext.packageManager.getPackageArchiveInfo(partFile.absolutePath, 0) != null
+                }.getOrDefault(false)
             if (!valid) {
                 runCatching { partFile.delete() }
                 return@withContext null
@@ -274,7 +312,10 @@ object AppUpdateChecker {
                 partFile.copyTo(finalFile, overwrite = true)
                 runCatching { partFile.delete() }
             }
-            onProgress(100)
+            val finalSize = finalFile.length()
+            withContext(Dispatchers.Main) {
+                onProgress(DownloadProgress(bytesRead = finalSize, totalBytes = finalSize, percent = 100))
+            }
             finalFile
         } catch (_: Exception) {
             runCatching { partFile.delete() }
@@ -285,23 +326,23 @@ object AppUpdateChecker {
     }
 
     /**
-     * Finds the newest valid cached `kazhdyy-v*.apk` file that is newer than [currentVersionName].
-     * Used by the About dialog to show "Ready to restart" without re-downloading.
+     * Finds the newest valid cached `kazhdyy-v*.apk` file in app-private storage that is newer
+     * than [currentVersionName]. Used by the About dialog to show "Ready to restart (vX.Y)".
      */
     fun findCachedNewerApk(
         context: Context,
         currentVersionName: String = BuildConfig.VERSION_NAME,
     ): Pair<String, File>? {
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return null
-        val versionExtract = Regex("""^kazhdyy-v(\d+\.\d+\.\d+)\.apk$""", RegexOption.IGNORE_CASE)
+        val dir = updatesDir(context)
+        if (!dir.exists()) return null
         var best: Pair<String, File>? = null
         dir.listFiles()?.forEach { file ->
-            val match = versionExtract.matchEntire(file.name) ?: return@forEach
+            val match = VERSION_EXTRACT_REGEX.matchEntire(file.name) ?: return@forEach
             val ver = match.groupValues[1]
             if (!isNewerVersion(ver, currentVersionName)) return@forEach
-            if (getCachedApkFile(context, ver) == null) return@forEach
+            val validFile = getCachedUpdateApk(context, ver) ?: return@forEach
             if (best == null || isNewerVersion(ver, best!!.first)) {
-                best = ver to file
+                best = ver to validFile
             }
         }
         return best
@@ -425,127 +466,5 @@ object AppUpdateChecker {
                 onError(e.message ?: "Failed to stage update package.")
             }
         }
-    }
-
-    /**
-     * Launches the Android system package installer via [FileProvider] for a downloaded APK.
-     */
-    fun installApk(context: Context, apkFile: File, fallbackUrl: String) {
-        launchApkInstaller(context.applicationContext, apkFile, fallbackUrl)
-    }
-
-    /**
-     * Downloads the APK via [DownloadManager] and launches the package installer via [FileProvider].
-     * Falls back cleanly to opening the download/release URL via `ACTION_VIEW` if needed.
-     */
-    fun startDownloadAndInstall(context: Context, update: AppUpdateInfo) {
-        val apkUrl = update.apkDownloadUrl
-        if (apkUrl.isNullOrBlank()) {
-            openUrlFallback(context, update.htmlUrl)
-            return
-        }
-
-        val appContext = context.applicationContext
-        val fileName = "kazhdyy-v${update.versionName}.apk"
-        val targetDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        val targetFile = if (targetDir != null) File(targetDir, fileName) else null
-
-        if (targetFile != null && targetFile.exists()) {
-            runCatching { targetFile.delete() }
-        }
-
-        val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-        if (dm == null || targetFile == null) {
-            openUrlFallback(context, apkUrl)
-            return
-        }
-
-        val downloadId = try {
-            val request = DownloadManager.Request(Uri.parse(apkUrl)).apply {
-                setTitle("Kazhdyy v${update.versionName}")
-                setDescription("Downloading update…")
-                setMimeType("application/vnd.android.package-archive")
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalFilesDir(appContext, Environment.DIRECTORY_DOWNLOADS, fileName)
-            }
-            dm.enqueue(request)
-        } catch (_: Exception) {
-            openUrlFallback(context, apkUrl)
-            return
-        }
-
-        Toast.makeText(
-            appContext,
-            "Downloading Kazhdyy v${update.versionName}…",
-            Toast.LENGTH_SHORT,
-        ).show()
-
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(recvContext: Context, intent: Intent) {
-                if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
-                val completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-                if (completedId != downloadId) return
-
-                runCatching { appContext.unregisterReceiver(this) }
-                launchApkInstaller(appContext, targetFile, apkUrl)
-            }
-        }
-
-        ContextCompat.registerReceiver(
-            appContext,
-            receiver,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_EXPORTED,
-        )
-    }
-
-    private fun launchApkInstaller(context: Context, apkFile: File, fallbackUrl: String) {
-        if (!apkFile.exists()) {
-            openUrlFallback(context, fallbackUrl)
-            return
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
-            Toast.makeText(
-                context,
-                "Allow Kazhdyy to install updates, then retry",
-                Toast.LENGTH_LONG,
-            ).show()
-            val settingsIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${context.packageName}"),
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            runCatching { context.startActivity(settingsIntent) }
-                .onFailure { openUrlFallback(context, fallbackUrl) }
-            return
-        }
-
-        try {
-            val apkUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                apkFile,
-            )
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(installIntent)
-        } catch (_: Exception) {
-            openUrlFallback(context, fallbackUrl)
-        }
-    }
-
-    private fun openUrlFallback(context: Context, url: String) {
-        if (url.isBlank()) return
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(intent) }
     }
 }
