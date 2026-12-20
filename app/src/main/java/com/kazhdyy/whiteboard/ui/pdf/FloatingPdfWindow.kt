@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -282,8 +284,9 @@ fun FloatingPdfWindow(
             val touchSlopPx = with(density) { 12.dp.toPx() }
             Box(
                 modifier = Modifier
+                    .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                     .offset { IntOffset(cardScreenX.roundToInt(), cardScreenY.roundToInt()) }
-                    .size(width = scaledWDp, height = scaledHDp)
+                    .requiredSize(width = scaledWDp, height = scaledHDp)
                     .shadow(elevation = 10.dp, shape = RoundedCornerShape(6.dp))
                     .clip(RoundedCornerShape(6.dp))
                     .border(
@@ -383,7 +386,7 @@ fun FloatingPdfWindow(
                         Image(
                             bitmap = safeBmp.asImageBitmap(),
                             contentDescription = "PDF Page ${attachment.currentPage + 1}",
-                            contentScale = ContentScale.Fit,
+                            contentScale = ContentScale.FillBounds,
                             modifier = Modifier.fillMaxSize(),
                         )
 

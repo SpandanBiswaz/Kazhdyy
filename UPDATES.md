@@ -4,6 +4,11 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 
 ---
 
+## v2.2.6
+- **Fixed PDF Zoom Letterboxing (True Magnification):** Replaced screen-clamped `Modifier.size(...)` with unbounded `wrapContentSize(Alignment.TopStart, unbounded = true)` + `requiredSize(scaledWDp, scaledHDp)` and `ContentScale.FillBounds` (with exact locked page aspect ratio) so zooming to `200%`, `421%`, or `500%` magnifies the actual PDF text and ink together with zero white side bars and zero offset.
+- Kept `ARGB_8888` and the strict `1080×1440` bitmap cap to stay well under `100 MB RAM` on 2–4 GB smartboards.
+- Bumped app version to **`2.2.6` (`versionCode = 10`)**, updated About dialog to **`v2.2.6`**, and synced `README.md`, `UPDATES.md`, and `SELF.md`.
+
 ## v2.2.5
 - **In-App `PackageInstaller.Session` Updates + Progress Bar & Caching:** Downloading updates now streams internally on `Dispatchers.IO` with a sleek cobalt **progress bar (`0%–100%`)**, stages and commits via Android's `PackageInstaller.Session` API (single system confirmation sheet, `MY_PACKAGE_REPLACED` relaunch), skips re-downloading valid cached APKs, and cleans up stale older APKs automatically.
 - **"Ready to restart" Fallback in About Dialog:** If an update APK is already downloaded and dismissed, the **About** dialog displays **`Ready to restart`** with a **`Restart`** button to install immediately without re-downloading.

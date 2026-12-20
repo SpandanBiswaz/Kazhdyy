@@ -1055,7 +1055,7 @@ private fun AboutDialog(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "v2.2.5",
+                            text = "v2.2.6",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = KazhdyyTokens.AccentCobaltSoft,

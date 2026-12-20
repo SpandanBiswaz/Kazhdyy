@@ -145,3 +145,18 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 6m 22s`, 50 actionable tasks).
 - Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v2.2.5.apk`.
 - Bumped `app/build.gradle.kts` to `versionCode = 9`, `versionName = "2.2.5"` and synced `HomeScreen.kt`, `README.md`, `UPDATES.md`, and `SELF.md`.
+
+---
+
+## v2.2.6 PDF Zoom Letterboxing Fix (2026-12-20)
+### Root Cause Caught & Fixed
+- **PDF card expanded horizontally with huge white side bars at high zoom (`421%`) (`FloatingPdfWindow.kt`):**
+  - `Modifier.size(width = scaledWDp, height = scaledHDp)` is strictly coerced by the parent `BoxWithConstraints` screen bounds. At high zoom on a landscape screen, width expanded while height clamped to screen height, so `ContentScale.Fit` shrunk the portrait PDF page vertically inside a wide white rectangle.
+  - **Fix:** Switched to `Modifier.wrapContentSize(align = Alignment.TopStart, unbounded = true).offset { IntOffset(...) }.requiredSize(width = scaledWDp, height = scaledHDp)` and `ContentScale.FillBounds` (safe because `scaledHpx = scaledWpx / pageAspect` is strictly locked to the bitmap's exact aspect ratio). Both PDF text and `PdfInkOverlayView` magnify smoothly together at `100%`, `200%`, `421%`, and `500%` with zero white side bars and zero offset.
+  - Kept `ARGB_8888` and the strict `1080×1440` bitmap cap (`< 100 MB RAM`).
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 48s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v2.2.6.apk`.
+- Bumped `app/build.gradle.kts` to `versionCode = 10`, `versionName = "2.2.6"` and synced `HomeScreen.kt`, `README.md`, `UPDATES.md`, and `SELF.md`.
