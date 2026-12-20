@@ -45,6 +45,9 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +57,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -188,10 +192,18 @@ fun WhiteboardScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    var emptyPagesPromptCount by remember { mutableIntStateOf(0) }
+    var twoFingerZoomEnabled by remember { mutableStateOf(true) }
+
     val saveAndExit: () -> Unit = {
-        scope.launch {
-            vm.saveBeforeExit()
-            onNavigateBack()
+        val emptyCount = vm.countEmptyPages()
+        if (emptyCount > 0) {
+            emptyPagesPromptCount = emptyCount
+        } else {
+            scope.launch {
+                vm.saveBeforeExit()
+                onNavigateBack()
+            }
         }
     }
 
@@ -274,6 +286,7 @@ fun WhiteboardScreen(
                         backgroundImagePath = uiState.backgroundImagePath,
                         palmSensitivity = uiState.palmSensitivity,
                         gesturesEnabled = uiState.gesturesEnabled,
+                        twoFingerZoomEnabled = twoFingerZoomEnabled,
                         multiWriteEnabled = uiState.multiWriteEnabled,
                         quickShapeEnabled = uiState.quickShapeEnabled,
                         scratchOutEnabled = uiState.scratchOutEnabled,
@@ -325,6 +338,7 @@ fun WhiteboardScreen(
                         backgroundImagePath = uiState.backgroundImagePath,
                         palmSensitivity = uiState.palmSensitivity,
                         gesturesEnabled = uiState.gesturesEnabled,
+                        twoFingerZoomEnabled = twoFingerZoomEnabled,
                         multiWriteEnabled = uiState.multiWriteEnabled,
                         quickShapeEnabled = uiState.quickShapeEnabled,
                         scratchOutEnabled = uiState.scratchOutEnabled,
@@ -829,6 +843,8 @@ fun WhiteboardScreen(
                                 quickShapeEnabled = uiState.quickShapeEnabled,
                                 multiWriteEnabled = uiState.multiWriteEnabled,
                                 gesturesEnabled = uiState.gesturesEnabled,
+                                twoFingerZoomEnabled = twoFingerZoomEnabled,
+                                onToggleTwoFingerZoom = { twoFingerZoomEnabled = it },
                                 zoomScale = uiState.zoomScale,
                                 showZoomControls = true,
                                 uiScale = uiScale,
@@ -1158,6 +1174,8 @@ fun WhiteboardScreen(
                                     quickShapeEnabled = uiState.quickShapeEnabled,
                                     multiWriteEnabled = uiState.multiWriteEnabled,
                                     gesturesEnabled = uiState.gesturesEnabled,
+                                    twoFingerZoomEnabled = twoFingerZoomEnabled,
+                                    onToggleTwoFingerZoom = { twoFingerZoomEnabled = it },
                                     zoomScale = uiState.zoomScale,
                                     showZoomControls = false,
                                     uiScale = uiScale,
@@ -1275,6 +1293,8 @@ fun WhiteboardScreen(
                                     quickShapeEnabled = uiState.quickShapeEnabled,
                                     multiWriteEnabled = uiState.multiWriteEnabled,
                                     gesturesEnabled = uiState.gesturesEnabled,
+                                    twoFingerZoomEnabled = twoFingerZoomEnabled,
+                                    onToggleTwoFingerZoom = { twoFingerZoomEnabled = it },
                                     zoomScale = uiState.zoomScale,
                                     showZoomControls = false,
                                     uiScale = uiScale,
@@ -1507,6 +1527,65 @@ fun WhiteboardScreen(
                 },
             )
         }
+        if (emptyPagesPromptCount > 0) {
+            val count = emptyPagesPromptCount
+            AlertDialog(
+                onDismissRequest = { emptyPagesPromptCount = 0 },
+                containerColor = Color(0xFF13161D),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.border(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(16.dp),
+                ),
+                title = {
+                    Text(
+                        text = "Empty Pages Found",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Found $count empty page(s). Delete them to save storage?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFE5E7EB),
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            emptyPagesPromptCount = 0
+                            scope.launch {
+                                vm.deleteEmptyPagesAndSave()
+                                onNavigateBack()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF3B82F6),
+                            contentColor = Color.White,
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text("Delete Empty Pages", fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            emptyPagesPromptCount = 0
+                            scope.launch {
+                                vm.saveBeforeExit()
+                                onNavigateBack()
+                            }
+                        },
+                    ) {
+                        Text("Keep", color = KazhdyyTokens.TextSecondary)
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -1588,6 +1667,7 @@ private fun WhiteboardCanvasSurface(
     backgroundImagePath: String?,
     palmSensitivity: PalmEraseSensitivity,
     gesturesEnabled: Boolean,
+    twoFingerZoomEnabled: Boolean = true,
     multiWriteEnabled: Boolean = true,
     quickShapeEnabled: Boolean,
     scratchOutEnabled: Boolean,
@@ -1620,6 +1700,7 @@ private fun WhiteboardCanvasSurface(
                 setBackgroundImagePath(backgroundImagePath)
                 setPalmSensitivity(palmSensitivity)
                 setGesturesEnabled(gesturesEnabled)
+                setTwoFingerZoomEnabled(twoFingerZoomEnabled)
                 setMultiWriteEnabled(multiWriteEnabled)
                 setQuickShapeEnabled(quickShapeEnabled)
                 setScratchOutEnabled(scratchOutEnabled)
@@ -1643,6 +1724,7 @@ private fun WhiteboardCanvasSurface(
             view.setBackgroundImagePath(backgroundImagePath)
             view.setPalmSensitivity(palmSensitivity)
             view.setGesturesEnabled(gesturesEnabled)
+            view.setTwoFingerZoomEnabled(twoFingerZoomEnabled)
             view.setMultiWriteEnabled(multiWriteEnabled)
             view.setQuickShapeEnabled(quickShapeEnabled)
             view.setScratchOutEnabled(scratchOutEnabled)
@@ -1675,6 +1757,7 @@ private fun DualBoardCanvasSurface(
     backgroundImagePath: String?,
     palmSensitivity: PalmEraseSensitivity,
     gesturesEnabled: Boolean,
+    twoFingerZoomEnabled: Boolean = true,
     multiWriteEnabled: Boolean = true,
     quickShapeEnabled: Boolean,
     scratchOutEnabled: Boolean,
@@ -1701,6 +1784,7 @@ private fun DualBoardCanvasSurface(
                     v.setBackgroundImagePath(backgroundImagePath)
                     v.setPalmSensitivity(palmSensitivity)
                     v.setGesturesEnabled(gesturesEnabled)
+                    v.setTwoFingerZoomEnabled(twoFingerZoomEnabled)
                     v.setMultiWriteEnabled(multiWriteEnabled)
                     v.setQuickShapeEnabled(quickShapeEnabled)
                     v.setScratchOutEnabled(scratchOutEnabled)
@@ -1724,6 +1808,7 @@ private fun DualBoardCanvasSurface(
                 v.setBackgroundImagePath(backgroundImagePath)
                 v.setPalmSensitivity(palmSensitivity)
                 v.setGesturesEnabled(gesturesEnabled)
+                v.setTwoFingerZoomEnabled(twoFingerZoomEnabled)
                 v.setMultiWriteEnabled(multiWriteEnabled)
                 v.setQuickShapeEnabled(quickShapeEnabled)
                 v.setScratchOutEnabled(scratchOutEnabled)
@@ -2353,6 +2438,8 @@ private fun PanePopoversHost(
     quickShapeEnabled: Boolean,
     multiWriteEnabled: Boolean,
     gesturesEnabled: Boolean,
+    twoFingerZoomEnabled: Boolean = true,
+    onToggleTwoFingerZoom: (Boolean) -> Unit = {},
     zoomScale: Float,
     showZoomControls: Boolean,
     uiScale: Float,
@@ -2392,10 +2479,11 @@ private fun PanePopoversHost(
                 toolState = toolState,
                 multiWriteEnabled = multiWriteEnabled,
                 gesturesEnabled = gesturesEnabled,
+                twoFingerZoomEnabled = twoFingerZoomEnabled,
                 uiScale = uiScale,
                 onToggleMultiWrite = onToggleMultiWrite,
                 onToggleGestures = onToggleGestures,
-                onSelectZoomMove = { onSelectToolMode(BoardTool.PAN) },
+                onToggleTwoFingerZoom = onToggleTwoFingerZoom,
                 onSelectStyle = onSelectPenStyle,
                 onSelectThickness = onSelectThickness,
                 onSelectColor = onSelectColor,
@@ -2713,10 +2801,11 @@ private fun RefPenPopover(
     toolState: PaneToolState,
     multiWriteEnabled: Boolean,
     gesturesEnabled: Boolean,
+    twoFingerZoomEnabled: Boolean,
     uiScale: Float,
     onToggleMultiWrite: (Boolean) -> Unit,
     onToggleGestures: (Boolean) -> Unit,
-    onSelectZoomMove: () -> Unit,
+    onToggleTwoFingerZoom: (Boolean) -> Unit,
     onSelectStyle: (PenStyle) -> Unit,
     onSelectThickness: (Float) -> Unit,
     onSelectColor: (Long) -> Unit,
@@ -2863,17 +2952,16 @@ private fun RefPenPopover(
                     )
                 }
 
-                val zoomMoveActive = toolState.selectedTool == BoardTool.PAN
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (zoomMoveActive) DockPalette.AccentSky.copy(alpha = 0.34f) else Color(0xFF13161E),
+                    color = if (twoFingerZoomEnabled) DockPalette.AccentSky.copy(alpha = 0.28f) else Color(0xFF13161E),
                     border = BorderStroke(
-                        if (zoomMoveActive) 1.5.dp else 0.5.dp,
-                        if (zoomMoveActive) DockPalette.AccentSky else Color.White.copy(alpha = 0.14f),
+                        if (twoFingerZoomEnabled) 1.dp else 0.5.dp,
+                        if (twoFingerZoomEnabled) DockPalette.AccentSky else Color.White.copy(alpha = 0.14f),
                     ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onSelectZoomMove),
+                        .clickable { onToggleTwoFingerZoom(!twoFingerZoomEnabled) },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -2882,15 +2970,15 @@ private fun RefPenPopover(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_tool_pan),
-                            contentDescription = "Zoom & Move",
+                            contentDescription = "2-Finger Zoom",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.size(13.dp),
                         )
                         Text(
-                            text = "Zoom & Move",
+                            text = "2-Finger Zoom",
                             fontSize = 11.sp,
-                            fontWeight = if (zoomMoveActive) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (zoomMoveActive) Color.White else KazhdyyTokens.TextSecondary,
+                            fontWeight = if (twoFingerZoomEnabled) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (twoFingerZoomEnabled) Color.White else KazhdyyTokens.TextSecondary,
                         )
                     }
                 }

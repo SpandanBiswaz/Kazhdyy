@@ -1163,6 +1163,50 @@ class WhiteboardViewModel(
         }
     }
 
+    /**
+     * Returns the number of truly empty extra pages that can be safely deleted on exit.
+     * Always preserves at least 1 page.
+     */
+    fun countEmptyPages(): Int {
+        snapshotCurrentPageFromControllers()
+        if (pages.size <= 1) return 0
+        val emptyCount = pages.count(::isPageTrulyEmpty)
+        return emptyCount.coerceAtMost(pages.size - 1)
+    }
+
+    /**
+     * Deletes truly empty extra pages (preserving at least 1 page), updates state, and atomic-saves.
+     */
+    suspend fun deleteEmptyPagesAndSave() {
+        snapshotCurrentPageFromControllers()
+        if (pages.size > 1) {
+            val nonEmpty = pages.filterNot(::isPageTrulyEmpty)
+            val kept = if (nonEmpty.isNotEmpty()) nonEmpty else listOf(pages.first())
+            if (kept.size < pages.size) {
+                pages.clear()
+                pages.addAll(kept)
+                val nextIndex = _uiState.value.currentPageIndex.coerceIn(0, pages.lastIndex)
+                bindActivePageToControllers(nextIndex)
+                _uiState.update { state ->
+                    state.copy(
+                        currentPageIndex = nextIndex,
+                        pageCount = pages.size,
+                        isDirty = true,
+                    )
+                }
+            }
+        }
+        saveNowSuspend(forceIfDirty = true)
+    }
+
+    private fun isPageTrulyEmpty(page: BoardPage): Boolean {
+        return page.strokes.isEmpty() &&
+            page.secondaryStrokes.isEmpty() &&
+            page.textItems.isEmpty() &&
+            page.studyTapes.isEmpty() &&
+            page.imageSnips.isEmpty()
+    }
+
     suspend fun saveBeforeExit() {
         saveNowSuspend(forceIfDirty = true)
     }

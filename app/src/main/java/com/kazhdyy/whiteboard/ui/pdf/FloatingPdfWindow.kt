@@ -176,7 +176,7 @@ fun FloatingPdfWindow(
         }
 
         val pageAspect = if (safeBmp != null && safeBmp.height > 0) {
-            (safeBmp.width.toFloat() / safeBmp.height.toFloat()).coerceIn(0.4f, 2.2f)
+            safeBmp.width.toFloat() / safeBmp.height.toFloat()
         } else {
             DEFAULT_PDF_ASPECT
         }
@@ -202,13 +202,15 @@ fun FloatingPdfWindow(
 
         // Screen-space bounds after unified board zoom & pan.
         // We lay out the PDF card directly at its exact zoomed pixel size & offset (NO graphicsLayer scale)
-        // so Android delivers 1:1 view-local MotionEvent coordinates straight to PdfInkOverlayView
-        // with zero pivot/matrix offset mismatch at any zoom level on any smartboard.
+        // so Android delivers 1:1 view-local MotionEvent coordinates straight to PdfInkOverlayView.
+        // Strictly lock scaledHpx = scaledWpx / pageAspect so the PDF never stretches at any zoom level.
         val safeZoom = zoomScale.coerceIn(0.25f, 5.0f)
         val cardScreenX = worldLeftPx * safeZoom + panOffsetX
         val cardScreenY = worldTopPx * safeZoom + panOffsetY
+        val latestCardScreenX by rememberUpdatedState(cardScreenX)
+        val latestCardScreenY by rememberUpdatedState(cardScreenY)
         val scaledWpx = (cardWpx * safeZoom).coerceAtLeast(16f)
-        val scaledHpx = (cardHpx * safeZoom).coerceAtLeast(16f)
+        val scaledHpx = scaledWpx / pageAspect
         val scaledWDp = with(density) { scaledWpx.toDp() }
         val scaledHDp = with(density) { scaledHpx.toDp() }
 
@@ -306,13 +308,15 @@ fun FloatingPdfWindow(
                                         val nextZoom = (latestZoom * zoomChange).coerceIn(0.25f, 5.0f)
                                         val scaleRatio = nextZoom / latestZoom.coerceAtLeast(0.25f)
                                         val centroid = event.calculateCentroid(useCurrent = true)
+                                        val screenCentroidX = latestCardScreenX + centroid.x
+                                        val screenCentroidY = latestCardScreenY + centroid.y
                                         val nextPanX = if (pressedCount >= 2 && zoomChange != 1f) {
-                                            centroid.x - (centroid.x - latestPanX) * scaleRatio + panChange.x
+                                            screenCentroidX - (screenCentroidX - latestPanX) * scaleRatio + panChange.x
                                         } else {
                                             latestPanX + panChange.x
                                         }
                                         val nextPanY = if (pressedCount >= 2 && zoomChange != 1f) {
-                                            centroid.y - (centroid.y - latestPanY) * scaleRatio + panChange.y
+                                            screenCentroidY - (screenCentroidY - latestPanY) * scaleRatio + panChange.y
                                         } else {
                                             latestPanY + panChange.y
                                         }
@@ -332,8 +336,10 @@ fun FloatingPdfWindow(
                                         val nextZoom = (latestZoom * zoomChange).coerceIn(0.25f, 5.0f)
                                         val scaleRatio = nextZoom / latestZoom.coerceAtLeast(0.25f)
                                         val centroid = event.calculateCentroid(useCurrent = true)
-                                        val nextPanX = centroid.x - (centroid.x - latestPanX) * scaleRatio + panChange.x
-                                        val nextPanY = centroid.y - (centroid.y - latestPanY) * scaleRatio + panChange.y
+                                        val screenCentroidX = latestCardScreenX + centroid.x
+                                        val screenCentroidY = latestCardScreenY + centroid.y
+                                        val nextPanX = screenCentroidX - (screenCentroidX - latestPanX) * scaleRatio + panChange.x
+                                        val nextPanY = screenCentroidY - (screenCentroidY - latestPanY) * scaleRatio + panChange.y
                                         latestOnViewportChanged(nextZoom, nextPanX, nextPanY)
                                         event.changes.forEach { it.consume() }
                                     }
@@ -377,7 +383,7 @@ fun FloatingPdfWindow(
                         Image(
                             bitmap = safeBmp.asImageBitmap(),
                             contentDescription = "PDF Page ${attachment.currentPage + 1}",
-                            contentScale = ContentScale.FillBounds,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -428,7 +434,7 @@ fun FloatingPdfWindow(
                                 detectDragGestures { change, dragAmount ->
                                     change.consume()
                                     val att = latestAttachment
-                                    val deltaWFrac = dragAmount.x / containerW
+                                    val deltaWFrac = (dragAmount.x / latestZoom.coerceAtLeast(0.25f)) / containerW
                                     val nextWFrac = (att.windowWidthFraction + deltaWFrac).coerceIn(0.28f, 0.72f)
                                     val nextHFrac = ((containerW * nextWFrac) / pageAspect / containerH).coerceIn(0.2f, 0.85f)
                                     latestOnGeometryChanged(

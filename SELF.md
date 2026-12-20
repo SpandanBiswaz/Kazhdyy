@@ -119,3 +119,29 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 28s`, 50 actionable tasks).
 - Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v2.2.4.apk`.
 - Bumped `app/build.gradle.kts` to `versionCode = 8`, `versionName = "2.2.4"` and synced `HomeScreen.kt`, `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
+---
+
+## v2.2.5 PackageInstaller Updates, PDF Aspect Lock, Empty-Page Cleanup & 3-Finger Redo (2026-12-20)
+### Root Causes Caught & Fixed
+1. **In-app `PackageInstaller.Session` + Progress Bar + APK Caching (`AppUpdateChecker.kt`, `PackageReplacedReceiver.kt`, `AndroidManifest.xml`, `HomeScreen.kt`):**
+   - Added `downloadApkWithProgress(...)` streaming over `HttpURLConnection` (`8 KB` buffer, atomic `.part` → `.apk` rename) with live `0%–100%` progress bar inside `UpdateAvailableDialog`.
+   - Added `getCachedApkFile(...)` (validates with `getPackageArchiveInfo`) and `cleanupStaleApks(...)` so downloaded APKs are never re-downloaded and older APKs are purged.
+   - Added `installWithPackageInstaller(...)` using Android's `PackageInstaller.Session` API handling `STATUS_PENDING_USER_ACTION`, `STATUS_SUCCESS`, and `STATUS_FAILURE_*` cleanly, plus `PackageReplacedReceiver` (`MY_PACKAGE_REPLACED`) to relaunch `MainActivity`.
+   - Added `findCachedNewerApk(...)` so `AboutDialog` shows **`Ready to restart (vX.Y.Z)`** with a **`Restart`** button whenever a newer APK is already cached.
+2. **PDF Stretching & Pan-Zoom Offset (`FloatingPdfWindow.kt`):**
+   - Strictly locked `scaledHpx = scaledWpx / pageAspect` (unclamped bitmap aspect ratio) and switched `Image` from `ContentScale.FillBounds` to `ContentScale.Fit`.
+   - Converted `event.calculateCentroid()` from card-local coordinates into screen space (`latestCardScreenX + centroid.x`, `latestCardScreenY + centroid.y`) so Pan-Zoom pinch matches `WhiteboardCanvasView` with zero shift. Scaled resize handle drag delta by `1 / latestZoom`.
+3. **Empty-Page Cleanup on Back (`WhiteboardViewModel.kt`, `WhiteboardScreen.kt`):**
+   - Added `countEmptyPages()` and `deleteEmptyPagesAndSave()` (always keeps at least 1 page). Prompts with `Empty Pages Found` dialog (`Delete Empty Pages` / `Keep`) when returning Home with extra truly empty pages.
+4. **3-Finger Redo State Machine (`WhiteboardCanvasView.kt`, `PdfInkOverlayView.kt`):**
+   - Reset `pinchActive`/`pinchMoved` alongside gesture state on every `ACTION_DOWN`, `ACTION_UP`, and `ACTION_CANCEL`.
+   - Widened chord/tap windows to `280ms` and slop to `42dp` so staggered 3-finger Redo taps on smartboards fire reliably multiple times in a row.
+5. **Pen Mode `2-Finger Zoom` Toggle (`WhiteboardScreen.kt`, `WhiteboardCanvasView.kt`):**
+   - Replaced the tool-switching `Zoom & Move` pill inside `RefPenPopover` with a `2-Finger Zoom` toggle (`setTwoFingerZoomEnabled`) that keeps Pen active instead of hijacking to the standalone Pan tool.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 5m 26s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 6m 22s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v2.2.5.apk`.
+- Bumped `app/build.gradle.kts` to `versionCode = 9`, `versionName = "2.2.5"` and synced `HomeScreen.kt`, `README.md`, `UPDATES.md`, and `SELF.md`.

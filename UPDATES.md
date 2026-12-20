@@ -4,6 +4,15 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 
 ---
 
+## v2.2.5
+- **In-App `PackageInstaller.Session` Updates + Progress Bar & Caching:** Downloading updates now streams internally on `Dispatchers.IO` with a sleek cobalt **progress bar (`0%–100%`)**, stages and commits via Android's `PackageInstaller.Session` API (single system confirmation sheet, `MY_PACKAGE_REPLACED` relaunch), skips re-downloading valid cached APKs, and cleans up stale older APKs automatically.
+- **"Ready to restart" Fallback in About Dialog:** If an update APK is already downloaded and dismissed, the **About** dialog displays **`Ready to restart`** with a **`Restart`** button to install immediately without re-downloading.
+- **PDF Aspect Ratio Lock & Pan-Zoom Offset Fix:** Strictly locked the PDF card height to `cardWidthPx / pageAspectRatio` with `ContentScale.Fit` so pages never stretch at any zoom level, and converted pinch centroid to screen space so Pan-Zoom mode matches `WhiteboardCanvasView` with zero shift.
+- **Empty Pages Cleanup Prompt on Back:** When returning Home with extra empty pages, Kazhdyy offers to **`Delete Empty Pages`** (saving storage atomically while always keeping at least 1 page) or **`Keep`** all pages.
+- **3-Finger Redo Fixed:** Tuned the chord/tap window to `280ms`, reset all gesture/pinch state cleanly on every `ACTION_DOWN`/`ACTION_UP`/`ACTION_CANCEL`, and widened touch slop slightly (`42dp`) so staggered 3-finger Redo taps work reliably multiple times in a row.
+- **2-Finger Zoom Toggle in Pen Popover:** Kept Pen active while toggling **`2-Finger Zoom`** in the Pen popover, separate from the `1-Finger Pan` tool in the main dock/select menu.
+- Bumped app version to **`2.2.5` (`versionCode = 9`)**, updated About dialog to **`v2.2.5`**, and synced `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
 ## v2.2.4
 - **Manual "Check for Updates" Button in About Dialog:** Added a compact dark-slate **`Check for Updates`** button right below `v2.2.4` inside the About dialog with inline `Checking...` progress, up-to-date confirmation, offline error messaging, and direct handoff to the Update Found dialog when a newer version is available.
 - **Uniform Versioned APK Naming (`kazhdyy-vX.X.X.apk`):** Switched releases and `AppUpdateChecker` to prefer `kazhdyy-vX.X.X.apk` (regex `^kazhdyy-v\d+\.\d+\.\d+\.apk$`, fallback to first `.apk` asset) so every release APK is clearly versioned.

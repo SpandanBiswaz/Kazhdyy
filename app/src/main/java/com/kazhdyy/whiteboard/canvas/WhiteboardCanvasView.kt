@@ -60,6 +60,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
 
     private var palmSensitivity: PalmEraseSensitivity = PalmEraseSensitivity.MEDIUM
     private var gesturesEnabled: Boolean = true
+    private var twoFingerZoomEnabled: Boolean = true
     private var multiWriteEnabled: Boolean = true
     private var quickShapeEnabled: Boolean = true
     private var scratchOutEnabled: Boolean = true
@@ -297,6 +298,10 @@ class WhiteboardCanvasView(context: Context) : View(context) {
 
     fun setGesturesEnabled(enabled: Boolean) {
         gesturesEnabled = enabled
+    }
+
+    fun setTwoFingerZoomEnabled(enabled: Boolean) {
+        twoFingerZoomEnabled = enabled
     }
 
     fun setMultiWriteEnabled(enabled: Boolean) {
@@ -789,9 +794,9 @@ class WhiteboardCanvasView(context: Context) : View(context) {
         val actionMasked = event.actionMasked
         val actionIndex = event.actionIndex
 
-        // Allow 2-finger pinch-zoom & pan whenever we aren't explicitly in pure Multi-Write
-        // (Multi-Write with gestures OFF reserves 2+ fingers for simultaneous writing).
-        val allowPinchZoom = ctrl.toolState.selectedTool == BoardTool.PAN || gesturesEnabled || !multiWriteEnabled
+        // Allow 2-finger pinch-zoom & pan when enabled (and not in pure Multi-Write with gestures OFF).
+        val allowPinchZoom = ctrl.toolState.selectedTool == BoardTool.PAN ||
+            (twoFingerZoomEnabled && (gesturesEnabled || !multiWriteEnabled))
         if (allowPinchZoom && handlePinchZoomEvent(event)) {
             invalidate()
             return true
@@ -954,6 +959,8 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                 maxPointerCountThisGesture = 1
                 gestureDisqualified = false
                 gestureFired = false
+                pinchActive = false
+                pinchMoved = false
                 gestureDownX.clear()
                 gestureDownY.clear()
                 val pid = event.getPointerId(0)
@@ -996,7 +1003,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
             MotionEvent.ACTION_MOVE -> {
                 if (!gestureActive || gestureDisqualified || gestureFired) return false
                 if (maxPointerCountThisGesture >= 2) {
-                    val slopPx = 28f * density
+                    val slopPx = 42f * density
                     for (p in 0 until event.pointerCount) {
                         val pid = event.getPointerId(p)
                         val startX = gestureDownX.get(pid, event.getX(p))
@@ -1044,6 +1051,8 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                 maxPointerCountThisGesture = 0
                 gestureDisqualified = false
                 gestureFired = false
+                pinchActive = false
+                pinchMoved = false
                 gestureDownX.clear()
                 gestureDownY.clear()
                 return handled
@@ -1055,6 +1064,8 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                 maxPointerCountThisGesture = 0
                 gestureDisqualified = false
                 gestureFired = false
+                pinchActive = false
+                pinchMoved = false
                 gestureDownX.clear()
                 gestureDownY.clear()
                 return handled
@@ -1613,8 +1624,8 @@ class WhiteboardCanvasView(context: Context) : View(context) {
     companion object {
         private const val LASER_LIFETIME_MS = 1400L
         private const val QUICK_SHAPE_HOLD_MS = 1000L
-        private const val GESTURE_CHORD_WINDOW_MS = 220L
-        private const val GESTURE_MAX_TAP_DURATION_MS = 220L
+        private const val GESTURE_CHORD_WINDOW_MS = 280L
+        private const val GESTURE_MAX_TAP_DURATION_MS = 280L
         private const val MIN_ZOOM = 0.25f
         private const val MAX_ZOOM = 5.0f
     }

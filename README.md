@@ -2,7 +2,7 @@
 
 **Kazhdyy** (`com.kazhdyy.whiteboard`) — A lightweight, low-latency Android whiteboard & Class 10 NCERT study companion built for horizontal school smartboards (2–4 GB RAM) and mobile phones.
 
-> **`v2.2.4`** • **© Class X-C 2026-27** • Developed by **Spandan Biswas**
+> **`v2.2.5`** • **© Class X-C 2026-27** • Developed by **Spandan Biswas**
 
 ---
 
@@ -12,7 +12,7 @@
 - Responsive obsidian-slate grid (`#111318`) with live stroke previews (`home_bg.jpg` backdrop at `0.65f` alpha).
 - Isolated per-subject storage (`filesDir/kazhdyy_boards/board_<id>.json`).
 - Real-time search, filters (`All`, `Recent`, `Starred`), and instant **Untitled** board creation.
-- **Automatic & Manual GitHub Release Update Checker:** Checks `SpandanBiswaz/Kazhdyy` releases silently in the background on every app launch — plus a manual **`Check for Updates`** button inside the About dialog — using only `HttpURLConnection` + `org.json.JSONObject` (zero extra networking libraries). When a newer version is available, prompts with release notes and one-tap **Yes / No** download & install via `DownloadManager` + `FileProvider`.
+- **Automatic & Manual GitHub Release Update Checker:** Checks `SpandanBiswaz/Kazhdyy` releases silently in the background on every app launch — plus a manual **`Check for Updates`** button inside the About dialog — using only `HttpURLConnection` + `org.json.JSONObject` (zero extra networking libraries). Shows an **in-app download progress bar (`0%–100%`)**, caches downloaded APKs (showing **`Ready to restart`** with a **`Restart`** button in About if dismissed), cleans up stale older APKs, and installs via Android's **`PackageInstaller.Session`** API with `MY_PACKAGE_REPLACED` auto-relaunch.
 
 ### Smooth Two-Layer Canvas
 - Cached offscreen bitmap + live Bézier-smoothed ink for responsive writing on low-end smartboards.
@@ -43,10 +43,10 @@
 ```bat
 .\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon
 .\gradlew.bat assembleRelease --no-daemon
-copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v2.2.4.apk"
+copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v2.2.5.apk"
 ```
 
-- **Output APK:** `app/build/outputs/apk/release/app-release.apk` (copied locally as `kazhdyy-vX.X.X.apk`, e.g. `kazhdyy-v2.2.4.apk`).
+- **Output APK:** `app/build/outputs/apk/release/app-release.apk` (copied locally as `kazhdyy-vX.X.X.apk`, e.g. `kazhdyy-v2.2.5.apk`).
 - **Release APKs** are excluded from Git via `.gitignore` — distribute them via GitHub Releases.
 
 ---
@@ -54,13 +54,13 @@ copy /Y "app\build\outputs\apk\release\app-release.apk" "kazhdyy-v2.2.4.apk"
 ## Repository Docs
 
 - [AGENTS.md](AGENTS.md) — Shared AI model handbook, `< 100 MB` RAM guardrails, architecture map, and documentation protocol.
-- [UPDATES.md](UPDATES.md) — User-facing changelog and version history (`v1.9` → `v2.2.4`).
+- [UPDATES.md](UPDATES.md) — User-facing changelog and version history (`v1.9` → `v2.2.5`).
 - [SELF.md](SELF.md) — Engineering diary documenting root causes, subtle invariants, and device-test watch items.
 
 ---
 
 ## Credits & Version
 
-- **Version:** `v2.2.4`
+- **Version:** `v2.2.5`
 - **Copyright:** `© Class X-C 2026-27`
 - **Developer:** **Spandan Biswas**

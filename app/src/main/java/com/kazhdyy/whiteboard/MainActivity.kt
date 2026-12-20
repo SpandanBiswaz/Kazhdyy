@@ -53,9 +53,8 @@ class MainActivity : ComponentActivity() {
                     HomeScreen(
                         uiState = uiState,
                         availableUpdate = if (updateDismissedForSession) null else availableUpdate,
-                        onAcceptUpdate = { info ->
-                            updateDismissedForSession = true
-                            AppUpdateChecker.startDownloadAndInstall(this@MainActivity, info)
+                        onAcceptUpdate = { _ ->
+                            // Download & install runs directly inside UpdateAvailableDialog with progress bar.
                         },
                         onDismissUpdate = {
                             updateDismissedForSession = true

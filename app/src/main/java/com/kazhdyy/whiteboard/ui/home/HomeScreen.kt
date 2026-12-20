@@ -52,6 +52,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -68,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -353,11 +356,20 @@ private fun UpdateAvailableDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val notesScroll = rememberScrollState()
     val currentVersionClean = BuildConfig.VERSION_NAME.substringBefore('-')
 
+    var cachedApk by remember(update.versionName) {
+        mutableStateOf(AppUpdateChecker.getCachedApkFile(context, update.versionName))
+    }
+    var isDownloading by remember(update.versionName) { mutableStateOf(false) }
+    var downloadProgress by remember(update.versionName) { mutableIntStateOf(0) }
+    var downloadError by remember(update.versionName) { mutableStateOf<String?>(null) }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isDownloading) onDismiss() },
         containerColor = Color(0xFF13161D),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.border(
@@ -376,7 +388,11 @@ private fun UpdateAvailableDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Do you want to update to Kazhdyy v${update.versionName}?",
+                    text = if (cachedApk != null) {
+                        "Kazhdyy v${update.versionName} is downloaded and ready to install."
+                    } else {
+                        "Do you want to update to Kazhdyy v${update.versionName}?"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFFE5E7EB),
                 )
@@ -404,22 +420,92 @@ private fun UpdateAvailableDialog(
                         )
                     }
                 }
+                if (isDownloading) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LinearProgressIndicator(
+                            progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                            color = Color(0xFF3B82F6),
+                            trackColor = Color(0xFF1F2430),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp)),
+                        )
+                        Text(
+                            text = "Downloading… $downloadProgress%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF93C5FD),
+                        )
+                    }
+                }
+                downloadError?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFFCA5A5),
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = onConfirm,
+                enabled = !isDownloading,
+                onClick = {
+                    val existing = cachedApk
+                    if (existing != null && existing.exists()) {
+                        downloadError = null
+                        scope.launch {
+                            AppUpdateChecker.installWithPackageInstaller(
+                                context = context,
+                                apkFile = existing,
+                                onError = { err -> downloadError = err },
+                            )
+                        }
+                        return@Button
+                    }
+                    isDownloading = true
+                    downloadProgress = 0
+                    downloadError = null
+                    scope.launch {
+                        val file = AppUpdateChecker.downloadApkWithProgress(
+                            context = context,
+                            update = update,
+                            onProgress = { pct -> downloadProgress = pct },
+                        )
+                        isDownloading = false
+                        if (file != null) {
+                            cachedApk = file
+                            AppUpdateChecker.installWithPackageInstaller(
+                                context = context,
+                                apkFile = file,
+                                onError = { err -> downloadError = err },
+                            )
+                        } else {
+                            downloadError = "Download failed. Check your connection and try again."
+                        }
+                    }
+                },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFF3B82F6),
                     contentColor = Color.White,
                 ),
                 shape = RoundedCornerShape(8.dp),
             ) {
-                Text("Yes", fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = when {
+                        isDownloading -> "$downloadProgress%"
+                        cachedApk != null -> "Install Now"
+                        else -> "Yes"
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                enabled = !isDownloading,
+                onClick = onDismiss,
+            ) {
                 Text("No", color = KazhdyyTokens.TextSecondary)
             }
         },
@@ -892,10 +978,14 @@ private fun AboutDialog(
     onUpdateFound: (AppUpdateInfo) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val currentVersionClean = BuildConfig.VERSION_NAME.substringBefore('-')
     var isChecking by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
+    var readyCachedUpdate by remember {
+        mutableStateOf(AppUpdateChecker.findCachedNewerApk(context, BuildConfig.VERSION_NAME))
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -965,7 +1055,7 @@ private fun AboutDialog(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "v2.2.4",
+                            text = "v2.2.5",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = KazhdyyTokens.AccentCobaltSoft,
@@ -973,6 +1063,54 @@ private fun AboutDialog(
                         )
 
                         Spacer(modifier = Modifier.height(14.dp))
+
+                        readyCachedUpdate?.let { (cachedVer, cachedFile) ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFF131A27),
+                                border = BorderStroke(1.dp, Color(0xFF3B82F6).copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "Ready to restart (v$cachedVer)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF93C5FD),
+                                    )
+                                    Button(
+                                        onClick = {
+                                            statusMessage = null
+                                            statusIsError = false
+                                            scope.launch {
+                                                AppUpdateChecker.installWithPackageInstaller(
+                                                    context = context,
+                                                    apkFile = cachedFile,
+                                                    onError = { err ->
+                                                        statusIsError = true
+                                                        statusMessage = err
+                                                    },
+                                                )
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF3B82F6),
+                                            contentColor = Color.White,
+                                        ),
+                                        shape = RoundedCornerShape(8.dp),
+                                    ) {
+                                        Text("Restart", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
 
                         Surface(
                             shape = RoundedCornerShape(8.dp),
