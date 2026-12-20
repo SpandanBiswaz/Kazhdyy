@@ -237,7 +237,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
     // Instant 2-finger Undo / 3-finger Redo detector
     private var gestureActive = false
     private var gestureDownAtMs = 0L
-    private var gesturePeakPointers = 0
+    private var maxPointerCountThisGesture = 0
     private var gestureDisqualified = false
     private var gestureFired = false
     private val gestureDownX = SparseArray<Float>()
@@ -789,10 +789,9 @@ class WhiteboardCanvasView(context: Context) : View(context) {
         val actionMasked = event.actionMasked
         val actionIndex = event.actionIndex
 
-        // Allow 2-finger pinch-zoom & pan in ALL tools (including Pen/Highlighter/Eraser).
-        // When a 2nd finger lands while writing, any accidental single-finger stroke is
-        // cancelled immediately so no stray dots/lines remain on the canvas.
-        val allowPinchZoom = true
+        // Allow 2-finger pinch-zoom & pan whenever we aren't explicitly in pure Multi-Write
+        // (Multi-Write with gestures OFF reserves 2+ fingers for simultaneous writing).
+        val allowPinchZoom = ctrl.toolState.selectedTool == BoardTool.PAN || gesturesEnabled || !multiWriteEnabled
         if (allowPinchZoom && handlePinchZoomEvent(event)) {
             invalidate()
             return true
@@ -854,10 +853,6 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                     val span = hypot(x1 - x0, y1 - y0).coerceAtLeast(10f)
                     val midX = (x0 + x1) * 0.5f
                     val midY = (y0 + y1) * 0.5f
-                    // Immediately cancel any in-progress single-finger stroke so no stray dot is left
-                    cancelQuickShapeTimer()
-                    activeSessions.clear()
-                    activeLaserTrailsByPointer.clear()
                     pinchActive = true
                     pinchMoved = false
                     pinchStartSpan = span
@@ -939,7 +934,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                 pinchMoved = false
                 if (consumed) {
                     gestureActive = false
-                    gesturePeakPointers = 0
+                    maxPointerCountThisGesture = 0
                     gestureDisqualified = false
                     gestureFired = false
                     onViewportChanged?.invoke(zoomScale, panOffsetX, panOffsetY)
@@ -956,7 +951,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 gestureActive = true
                 gestureDownAtMs = now
-                gesturePeakPointers = 1
+                maxPointerCountThisGesture = 1
                 gestureDisqualified = false
                 gestureFired = false
                 gestureDownX.clear()
@@ -986,9 +981,9 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                 val pid = event.getPointerId(idx)
                 gestureDownX.put(pid, event.getX(idx))
                 gestureDownY.put(pid, event.getY(idx))
-                gesturePeakPointers = max(gesturePeakPointers, event.pointerCount)
+                maxPointerCountThisGesture = max(maxPointerCountThisGesture, event.pointerCount)
 
-                if (gesturePeakPointers >= 2 && activeSessions.size() > 0) {
+                if (maxPointerCountThisGesture >= 2 && activeSessions.size() > 0) {
                     cancelQuickShapeTimer()
                     activeSessions.clear()
                     activeLaserTrailsByPointer.clear()
@@ -1000,8 +995,8 @@ class WhiteboardCanvasView(context: Context) : View(context) {
 
             MotionEvent.ACTION_MOVE -> {
                 if (!gestureActive || gestureDisqualified || gestureFired) return false
-                if (gesturePeakPointers >= 2) {
-                    val slopPx = 56f * density
+                if (maxPointerCountThisGesture >= 2) {
+                    val slopPx = 28f * density
                     for (p in 0 until event.pointerCount) {
                         val pid = event.getPointerId(p)
                         val startX = gestureDownX.get(pid, event.getX(p))
@@ -1019,23 +1014,23 @@ class WhiteboardCanvasView(context: Context) : View(context) {
             MotionEvent.ACTION_POINTER_UP -> {
                 // Consume pointer-up during an active 2/3-finger chord so a 3rd finger
                 // lifting doesn't prematurely trigger 2-finger Undo.
-                return gestureActive && !gestureDisqualified && gesturePeakPointers >= 2
+                return gestureActive && !gestureDisqualified && maxPointerCountThisGesture >= 2
             }
 
             MotionEvent.ACTION_UP -> {
                 var handled = gestureFired
-                if (gestureActive && !gestureDisqualified && !gestureFired && gesturePeakPointers in 2..3) {
+                if (gestureActive && !gestureDisqualified && !gestureFired && maxPointerCountThisGesture in 2..3) {
                     if (now - gestureDownAtMs <= GESTURE_MAX_TAP_DURATION_MS) {
                         gestureFired = true
                         handled = true
-                        if (gesturePeakPointers == 2) {
+                        if (maxPointerCountThisGesture == 2) {
                             if (controller?.undo() == true) {
                                 onStrokeCommitted?.invoke()
                                 onGestureFeedback?.invoke(GestureFeedback.UNDO)
                             } else {
                                 onGestureFeedback?.invoke(GestureFeedback.UNDO_EMPTY)
                             }
-                        } else if (gesturePeakPointers == 3) {
+                        } else if (maxPointerCountThisGesture == 3) {
                             if (controller?.redo() == true) {
                                 onStrokeCommitted?.invoke()
                                 onGestureFeedback?.invoke(GestureFeedback.REDO)
@@ -1046,7 +1041,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
                     }
                 }
                 gestureActive = false
-                gesturePeakPointers = 0
+                maxPointerCountThisGesture = 0
                 gestureDisqualified = false
                 gestureFired = false
                 gestureDownX.clear()
@@ -1057,7 +1052,7 @@ class WhiteboardCanvasView(context: Context) : View(context) {
             MotionEvent.ACTION_CANCEL -> {
                 val handled = gestureFired
                 gestureActive = false
-                gesturePeakPointers = 0
+                maxPointerCountThisGesture = 0
                 gestureDisqualified = false
                 gestureFired = false
                 gestureDownX.clear()
@@ -1618,8 +1613,8 @@ class WhiteboardCanvasView(context: Context) : View(context) {
     companion object {
         private const val LASER_LIFETIME_MS = 1400L
         private const val QUICK_SHAPE_HOLD_MS = 1000L
-        private const val GESTURE_CHORD_WINDOW_MS = 500L
-        private const val GESTURE_MAX_TAP_DURATION_MS = 850L
+        private const val GESTURE_CHORD_WINDOW_MS = 220L
+        private const val GESTURE_MAX_TAP_DURATION_MS = 220L
         private const val MIN_ZOOM = 0.25f
         private const val MAX_ZOOM = 5.0f
     }

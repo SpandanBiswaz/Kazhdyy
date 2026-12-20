@@ -396,6 +396,39 @@ fun WhiteboardScreen(
             }
         }
 
+        // 1b. Pinned PDF Document Card Layer (shares exact (0,0) origin & world transform with WhiteboardCanvasView)
+        if (!uiState.isLoading) {
+            uiState.pdfAttachment?.let { attachment ->
+                FloatingPdfWindow(
+                    attachment = attachment,
+                    pdfInkController = vm.pdfInkController,
+                    activeToolbarState = uiState.leftToolState,
+                    simpleViewEnabled = uiState.simpleViewEnabled,
+                    palmSensitivity = uiState.palmSensitivity,
+                    gesturesEnabled = uiState.gesturesEnabled,
+                    scratchOutEnabled = uiState.scratchOutEnabled,
+                    zoomScale = uiState.zoomScale,
+                    panOffsetX = uiState.panOffsetX,
+                    panOffsetY = uiState.panOffsetY,
+                    onViewportChanged = { z, px, py -> vm.updateViewport(z, px, py) },
+                    onGeometryChanged = { xf, yf, wf, hf ->
+                        vm.updatePdfWindowGeometry(xf, yf, wf, hf)
+                    },
+                    onPageChanged = { targetPage, totalPdfPages ->
+                        vm.setPdfPage(targetPage, totalPdfPages)
+                    },
+                    onToggleMinimized = { minimized ->
+                        vm.setPdfMinimized(minimized)
+                    },
+                    onClose = { vm.closePdf() },
+                    onSnipToBoard = { vm.snipCurrentPdfPageToBoard(context) },
+                    onPdfStrokeCommitted = { vm.markDirty() },
+                    onSelectDarkInkForPdf = { vm.leftController.selectColor(0xFF0F172AL) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
         // 2. UI & Classroom Overlays Layer
         Box(
             modifier = Modifier
@@ -433,36 +466,6 @@ fun WhiteboardScreen(
                     onDrawCompassCircle = { pts -> vm.stampCompassPoints(pts, lastTouchedRightPane) },
                     onSwitchSetSquare = { target -> vm.switchSetSquareType(target) },
                     onCloseTool = { tool -> vm.closeGeometryTool(tool) },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-
-            uiState.pdfAttachment?.let { attachment ->
-                FloatingPdfWindow(
-                    attachment = attachment,
-                    pdfInkController = vm.pdfInkController,
-                    activeToolbarState = uiState.leftToolState,
-                    simpleViewEnabled = uiState.simpleViewEnabled,
-                    palmSensitivity = uiState.palmSensitivity,
-                    gesturesEnabled = uiState.gesturesEnabled,
-                    scratchOutEnabled = uiState.scratchOutEnabled,
-                    zoomScale = uiState.zoomScale,
-                    panOffsetX = uiState.panOffsetX,
-                    panOffsetY = uiState.panOffsetY,
-                    onViewportChanged = { z, px, py -> vm.updateViewport(z, px, py) },
-                    onGeometryChanged = { xf, yf, wf, hf ->
-                        vm.updatePdfWindowGeometry(xf, yf, wf, hf)
-                    },
-                    onPageChanged = { targetPage, totalPdfPages ->
-                        vm.setPdfPage(targetPage, totalPdfPages)
-                    },
-                    onToggleMinimized = { minimized ->
-                        vm.setPdfMinimized(minimized)
-                    },
-                    onClose = { vm.closePdf() },
-                    onSnipToBoard = { vm.snipCurrentPdfPageToBoard(context) },
-                    onPdfStrokeCommitted = { vm.markDirty() },
-                    onSelectDarkInkForPdf = { vm.leftController.selectColor(0xFF0F172AL) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -2392,6 +2395,7 @@ private fun PanePopoversHost(
                 uiScale = uiScale,
                 onToggleMultiWrite = onToggleMultiWrite,
                 onToggleGestures = onToggleGestures,
+                onSelectZoomMove = { onSelectToolMode(BoardTool.PAN) },
                 onSelectStyle = onSelectPenStyle,
                 onSelectThickness = onSelectThickness,
                 onSelectColor = onSelectColor,
@@ -2712,6 +2716,7 @@ private fun RefPenPopover(
     uiScale: Float,
     onToggleMultiWrite: (Boolean) -> Unit,
     onToggleGestures: (Boolean) -> Unit,
+    onSelectZoomMove: () -> Unit,
     onSelectStyle: (PenStyle) -> Unit,
     onSelectThickness: (Float) -> Unit,
     onSelectColor: (Long) -> Unit,
@@ -2856,6 +2861,38 @@ private fun RefPenPopover(
                         color = if (gesturesEnabled) Color.White else KazhdyyTokens.TextSecondary,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
+                }
+
+                val zoomMoveActive = toolState.selectedTool == BoardTool.PAN
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (zoomMoveActive) DockPalette.AccentSky.copy(alpha = 0.24f) else Color(0xFF13161E),
+                    border = BorderStroke(
+                        if (zoomMoveActive) 1.dp else 0.5.dp,
+                        if (zoomMoveActive) DockPalette.AccentSky else Color.White.copy(alpha = 0.14f),
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onSelectZoomMove),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_tool_pan),
+                            contentDescription = "Zoom & Move",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = "Zoom & Move",
+                            fontSize = 11.sp,
+                            fontWeight = if (zoomMoveActive) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (zoomMoveActive) Color.White else KazhdyyTokens.TextSecondary,
+                        )
+                    }
                 }
             }
         }

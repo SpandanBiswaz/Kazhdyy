@@ -121,7 +121,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
 
     private var gestureActive = false
     private var gestureDownAtMs = 0L
-    private var gesturePeakPointers = 0
+    private var maxPointerCountThisGesture = 0
     private var gestureDisqualified = false
     private var gestureFired = false
     private val gestureDownX = SparseArray<Float>()
@@ -159,16 +159,18 @@ class PdfInkOverlayView(context: Context) : View(context) {
         }
     }
 
-    private fun cancelActiveDrawingSessions(ctrl: BoardPaneController?) {
+    private fun cancelActiveDrawingSessions(ctrl: BoardPaneController?, resetGesture: Boolean = true) {
         val hadActive = activeSessions.size() > 0 || activeLaserByPointer.size() > 0
         activeSessions.clear()
         activeLaserByPointer.clear()
-        gestureActive = false
-        gesturePeakPointers = 0
-        gestureDisqualified = false
-        gestureFired = false
-        gestureDownX.clear()
-        gestureDownY.clear()
+        if (resetGesture) {
+            gestureActive = false
+            maxPointerCountThisGesture = 0
+            gestureDisqualified = false
+            gestureFired = false
+            gestureDownX.clear()
+            gestureDownY.clear()
+        }
         ctrl?.endStrokeEraseGesture()
         parent?.requestDisallowInterceptTouchEvent(false)
         if (hadActive) {
@@ -384,9 +386,10 @@ class PdfInkOverlayView(context: Context) : View(context) {
             return false
         }
 
-        // Even in Draw/Annotate mode, 2+ finger touches cancel any active single-finger stroke
-        // and pass through immediately so pinch-to-zoom + 2-finger pan runs smoothly.
-        if (event.pointerCount >= 2) {
+        // If gestures are disabled, pass 2+ finger touches straight through for pinch-zoom.
+        // If gestures are enabled, let onTouchEvent observe 2-3 finger quick taps for Undo/Redo,
+        // and only release to parent pinch-zoom if movement exceeds slop or >3 fingers touch.
+        if (!gesturesEnabled && event.pointerCount >= 2) {
             cancelActiveDrawingSessions(ctrl)
             parent?.requestDisallowInterceptTouchEvent(false)
             return false
@@ -406,16 +409,17 @@ class PdfInkOverlayView(context: Context) : View(context) {
             return false
         }
 
-        // Only accept single-pointer drawing touches; cancel stray dot if a 2nd finger lands
-        if (event.pointerCount >= 2) {
-            cancelActiveDrawingSessions(ctrl)
-            parent?.requestDisallowInterceptTouchEvent(false)
-            return false
-        }
-
         if (gesturesEnabled && handleMultiTapGestureEvent(event)) {
             invalidate()
             return true
+        }
+
+        // Only accept single-pointer drawing touches; if a 2nd finger lands after gesture disqualification,
+        // cancel any stray dot and pass through so pinch-to-zoom runs smoothly.
+        if (event.pointerCount >= 2) {
+            cancelActiveDrawingSessions(ctrl, resetGesture = false)
+            parent?.requestDisallowInterceptTouchEvent(false)
+            return false
         }
 
         val actionMasked = event.actionMasked
@@ -428,7 +432,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
                 invalidate()
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                cancelActiveDrawingSessions(ctrl)
+                cancelActiveDrawingSessions(ctrl, resetGesture = false)
                 parent?.requestDisallowInterceptTouchEvent(false)
                 return false
             }
@@ -460,7 +464,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 gestureActive = true
                 gestureDownAtMs = now
-                gesturePeakPointers = 1
+                maxPointerCountThisGesture = 1
                 gestureDisqualified = false
                 gestureFired = false
                 gestureDownX.clear()
@@ -472,7 +476,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (!gestureActive || gestureDisqualified || gestureFired) return false
-                if (now - gestureDownAtMs > 350L || event.pointerCount > 3) {
+                if (now - gestureDownAtMs > GESTURE_CHORD_WINDOW_MS || event.pointerCount > 3) {
                     gestureDisqualified = true
                     return false
                 }
@@ -480,18 +484,16 @@ class PdfInkOverlayView(context: Context) : View(context) {
                 val pid = event.getPointerId(idx)
                 gestureDownX.put(pid, event.getX(idx))
                 gestureDownY.put(pid, event.getY(idx))
-                gesturePeakPointers = max(gesturePeakPointers, event.pointerCount)
-                if (gesturePeakPointers >= 2 && activeSessions.size() > 0) {
-                    activeSessions.clear()
-                    activeLaserByPointer.clear()
-                    controller?.endStrokeEraseGesture()
+                maxPointerCountThisGesture = max(maxPointerCountThisGesture, event.pointerCount)
+                if (maxPointerCountThisGesture >= 2 && activeSessions.size() > 0) {
+                    cancelActiveDrawingSessions(controller, resetGesture = false)
                 }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!gestureActive || gestureDisqualified || gestureFired) return false
-                if (gesturePeakPointers >= 2) {
-                    val slopPx = 36f * density
+                if (maxPointerCountThisGesture >= 2) {
+                    val slopPx = 28f * density
                     for (p in 0 until event.pointerCount) {
                         val pid = event.getPointerId(p)
                         val sx = gestureDownX.get(pid, event.getX(p))
@@ -506,25 +508,35 @@ class PdfInkOverlayView(context: Context) : View(context) {
                 return false
             }
             MotionEvent.ACTION_POINTER_UP -> {
-                if (gestureActive && !gestureDisqualified && !gestureFired && gesturePeakPointers in 2..3) {
-                    if (now - gestureDownAtMs <= 600L) {
+                // Consume pointer-up during an active 2/3-finger chord so a 3rd finger
+                // lifting doesn't prematurely trigger 2-finger Undo.
+                return gestureActive && !gestureDisqualified && maxPointerCountThisGesture >= 2
+            }
+            MotionEvent.ACTION_UP -> {
+                var handled = gestureFired
+                if (gestureActive && !gestureDisqualified && !gestureFired && maxPointerCountThisGesture in 2..3) {
+                    if (now - gestureDownAtMs <= GESTURE_MAX_TAP_DURATION_MS) {
                         gestureFired = true
-                        if (gesturePeakPointers == 2) {
+                        handled = true
+                        if (maxPointerCountThisGesture == 2) {
                             if (controller?.undo() == true) onUndoTriggered?.invoke()
-                        } else if (gesturePeakPointers == 3) {
+                        } else if (maxPointerCountThisGesture == 3) {
                             if (controller?.redo() == true) onRedoTriggered?.invoke()
                         }
-                        return true
-                    } else {
-                        gestureDisqualified = true
                     }
                 }
-                return gestureFired
+                gestureActive = false
+                maxPointerCountThisGesture = 0
+                gestureDisqualified = false
+                gestureFired = false
+                gestureDownX.clear()
+                gestureDownY.clear()
+                return handled
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_CANCEL -> {
                 val handled = gestureFired
                 gestureActive = false
-                gesturePeakPointers = 0
+                maxPointerCountThisGesture = 0
                 gestureDisqualified = false
                 gestureFired = false
                 gestureDownX.clear()
@@ -605,7 +617,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
         }
 
         if (mode == SessionMode.LASER) {
-            val trail = mutableListOf(LaserNode(x, y, SystemClock.uptimeMillis(), ctrl.toolState.selectedColorArgb))
+            val trail = mutableListOf(LaserNode(px, py, SystemClock.uptimeMillis(), ctrl.toolState.selectedColorArgb))
             laserTrails.add(trail)
             activeLaserByPointer.put(pointerId, trail)
             activeSessions.put(
@@ -618,8 +630,8 @@ class PdfInkOverlayView(context: Context) : View(context) {
                     normStrokeWidth = pxWidth * (REF_NORM_WIDTH / w),
                     pixelStrokeWidth = pxWidth,
                     downTimeMs = event.eventTime,
-                    lastPxX = x,
-                    lastPxY = y,
+                    lastPxX = px,
+                    lastPxY = py,
                     lastTimeMs = event.eventTime,
                 ),
             )
@@ -824,5 +836,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
     companion object {
         private const val REF_NORM_WIDTH = 400f
         private const val LASER_LIFETIME_MS = 1400L
+        private const val GESTURE_CHORD_WINDOW_MS = 220L
+        private const val GESTURE_MAX_TAP_DURATION_MS = 220L
     }
 }

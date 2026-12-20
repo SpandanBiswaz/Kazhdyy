@@ -4,6 +4,14 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 
 ---
 
+## v2.2.2
+- **Pinned PDF Card on the Whiteboard:** PDFs now act like a stuck document card sized to their actual page aspect ratio instead of filling the whole screen. Touches outside the PDF card pass straight through to the canvas so you can draw, erase, and write freely around and beside the PDF.
+- **Exact Zoomed PDF Ink Alignment:** Fixed `TransformOrigin(0f, 0f)` pivot and shared `(0, 0)` origin with `WhiteboardCanvasView` so zoomed drawing lands directly under your fingertip at every zoom level (including 2×).
+- **Attached PDF Control Strip & Resize Handle:** Slim control strip (`< 1/N >`, `Draw`/`Pan`, `Snip`, zoom `%`, minimize, close) now tracks the top edge of the PDF card at crisp 1:1 size, with a subtle bottom-right resize handle.
+- **Multi-Touch & 3-Finger Redo Restored:** Clean gesture priority — 2-finger quick tap (`< 220ms`) triggers Undo, 3-finger quick tap (`< 220ms`) triggers Redo on `ACTION_UP`, and 2-finger drag/pinch zooms & pans without breaking Multi-Write or Dual Board drawing.
+- **Zoom & Move in Pen Popover:** Added a dedicated **`Zoom & Move`** button (using `ic_tool_pan`) inside the Pen tool popover for quick one-tap switching.
+- Bumped app version to **`2.2.2` (`versionCode = 6`)** and updated the About dialog label to **`v2.2.2`**.
+
 ## v2.2.1
 - Fixed PDF **Pan mode** touch-blocking so scrolling and repositioning pages works reliably.
 - Attached full-board PDF layer now shares a **unified zoom/pan transform** with the board canvas so ink stays aligned when zoomed.

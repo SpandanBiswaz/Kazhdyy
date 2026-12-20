@@ -43,3 +43,25 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
   - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 38s`, 50 actionable tasks).
   - Copied `app\build\outputs\apk\release\app-release.apk` → `Kazhdyy-universal.apk`.
 - **Note:** `gh` CLI is not installed on this machine, so GitHub Release publishing uses the manual drag-and-drop fallback on `https://github.com/SpandanBiswaz/Kazhdyy/releases/new`.
+
+---
+
+## v2.2.2 Device-Test Bug Fixes (2026-12-20)
+### Root Causes Caught & Fixed
+1. **PDF filled entire board & swallowed outside touches (`FloatingPdfWindow.kt`):**
+   - Outer `Box` had a full-screen dimmed background (`.background(Color(0xFF0E1116).copy(alpha = 0.92f))`) and a full-screen `.pointerInput(...)` interceptor that blocked writing on the black whiteboard canvas around the PDF.
+   - **Fix:** Removed full-screen background and full-screen `pointerInput`. Rendered PDF as a pinned card sized to actual page aspect ratio (respecting `windowWidthFraction` / `windowXFraction` / `windowYFraction`, leaving board visible around it). Control strip tracks the card's top edge in screen space at crisp 1:1 size, with a subtle bottom-right resize handle. Also fixed `pointerInput` keys so `onViewportChanged` no longer restarts gestures mid-pinch/pan (switched to `rememberUpdatedState`).
+2. **Zoomed PDF ink landed below fingertip (`FloatingPdfWindow.kt`, `WhiteboardScreen.kt`, `PdfInkOverlayView.kt`):**
+   - Compose `graphicsLayer` defaults to `TransformOrigin.Center`, while `WhiteboardCanvasView` transforms around `(0, 0)`. In addition, `FloatingPdfWindow` lived inside `safeDrawingPadding()` while `WhiteboardCanvasView` did not, adding an inset offset mismatch when zooming.
+   - **Fix:** Moved `FloatingPdfWindow` outside `safeDrawingPadding()` so both layers share the exact pixel `(0, 0)` origin; applied `transformOrigin = TransformOrigin(0f, 0f)` with `translationX = worldLeftPx * zoomScale + panOffsetX`, `translationY = worldTopPx * zoomScale + panOffsetY`, `scaleX/Y = zoomScale`; kept `PdfInkOverlayView` at identity local transform `(1f, 0f, 0f)`. Also fixed `PdfInkOverlayView` laser pointer accidentally reading `View.x`/`View.y` instead of local `px`/`py`.
+3. **Multitouch broken & 3-finger Redo stopped working (`WhiteboardCanvasView.kt`, `PdfInkOverlayView.kt`):**
+   - `handlePinchZoomEvent` cleared `activeSessions` unconditionally on `ACTION_POINTER_DOWN` (`pointerCount == 2`), breaking pure Multi-Write. `PdfInkOverlayView.dispatchTouchEvent` returned `false` on `event.pointerCount >= 2`, making its multi-tap Undo/Redo detector dead code.
+   - **Fix:** Unified gesture priority — 2-finger quick tap (`<= 220ms`, minimal movement) → Undo, 3-finger quick tap (`<= 220ms`, minimal movement) → Redo on `ACTION_UP` using `maxPointerCountThisGesture`, and 2-finger drag/pinch (past `12dp` touch slop) → Zoom & Pan (cancelling stray single-finger dot). Left `Multi-Write` with gestures OFF untouched so simultaneous drawing works cleanly. Scratch-Out Erase was NOT modified.
+4. **Added `Zoom & Move` toggle in Pen tool popover (`WhiteboardScreen.kt`):**
+   - Added `Zoom & Move` pill button (using `ic_tool_pan`) inside `RefPenPopover` wired through `PanePopoversHost` to `onSelectToolMode(BoardTool.PAN)`, keeping all 3 dock/popover call sites in sync.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 49s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 6m 3s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `Kazhdyy-universal.apk`.
+- Bumped `app/build.gradle.kts` to `versionCode = 6`, `versionName = "2.2.2"` and `HomeScreen.kt` About label to `"v2.2.2"`.

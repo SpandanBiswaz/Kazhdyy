@@ -15,8 +15,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,23 +48,26 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import com.kazhdyy.whiteboard.canvas.BoardPaneController
 import com.kazhdyy.whiteboard.canvas.BoardTool
 import com.kazhdyy.whiteboard.canvas.PalmEraseSensitivity
@@ -70,6 +75,10 @@ import com.kazhdyy.whiteboard.canvas.PaneToolState
 import com.kazhdyy.whiteboard.model.PdfAttachment
 import com.kazhdyy.whiteboard.pdf.LazyPdfPageRenderer
 import com.kazhdyy.whiteboard.pdf.PdfInkOverlayView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private enum class PdfInteractionMode {
@@ -78,9 +87,11 @@ private enum class PdfInteractionMode {
 }
 
 /**
- * Renders the active PDF as a pinned/attached full-board layer sharing the exact same
- * zoom/pan transform matrix as the whiteboard canvas, with a slim docked control strip.
- * Keeps single-page lazy caching via [LazyPdfPageRenderer] so peak RAM stays well under 100 MB.
+ * Renders the active PDF as a pinned document card ON the whiteboard sharing the exact same
+ * world-space transform (`zoomScale`, `panOffsetX`, `panOffsetY`) with `TransformOrigin(0f, 0f)`.
+ *
+ * There is NO full-screen dimmed overlay and NO full-screen touch blocker: any touch outside
+ * the PDF card passes straight through to [WhiteboardCanvasView].
  */
 @Composable
 fun FloatingPdfWindow(
@@ -105,6 +116,7 @@ fun FloatingPdfWindow(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val renderer = remember(context) { LazyPdfPageRenderer(context.applicationContext) }
     val cleanupScope = rememberCoroutineScope()
 
@@ -112,11 +124,22 @@ fun FloatingPdfWindow(
     var pageBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var interactionMode by remember { mutableStateOf(PdfInteractionMode.ANNOTATE) }
+    var stripSize by remember { mutableStateOf(IntSize.Zero) }
+    var lastSyncedPage by remember(attachment.sourceUriOrPath) { mutableIntStateOf(-1) }
 
     val toolbarWantsPanZoom = activeToolbarState.selectedTool == BoardTool.PAN ||
         activeToolbarState.selectedTool == BoardTool.SELECT ||
         activeToolbarState.selectedTool == BoardTool.LASSO
     val effectivePanZoom = interactionMode == PdfInteractionMode.PAN_ZOOM || toolbarWantsPanZoom
+
+    // Keep latest values readable from long-lived pointerInput coroutines without restarting them mid-gesture.
+    val latestZoom by rememberUpdatedState(zoomScale)
+    val latestPanX by rememberUpdatedState(panOffsetX)
+    val latestPanY by rememberUpdatedState(panOffsetY)
+    val latestEffectivePanZoom by rememberUpdatedState(effectivePanZoom)
+    val latestOnViewportChanged by rememberUpdatedState(onViewportChanged)
+    val latestOnGeometryChanged by rememberUpdatedState(onGeometryChanged)
+    val latestAttachment by rememberUpdatedState(attachment)
 
     DisposableEffect(renderer) {
         onDispose {
@@ -131,14 +154,58 @@ fun FloatingPdfWindow(
         loadError = null
         totalPages = 0
         pageBitmap = null
+        lastSyncedPage = -1
         runCatching { renderer.open(attachment.sourceUriOrPath) }
             .onSuccess { count -> totalPages = count }
             .onFailure { err -> loadError = err.message ?: "Unable to open PDF" }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    // Transparent pass-through container: NO background, NO full-screen pointerInput.
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopStart,
+    ) {
         val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val renderWidthPx = (containerW * zoomScale.coerceAtLeast(1f))
+        val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+
+        val safeBmp = pageBitmap?.takeUnless { it.isRecycled }
+        if (pageBitmap != null && safeBmp == null) {
+            LaunchedEffect(pageBitmap) { pageBitmap = null }
+        }
+
+        val pageAspect = if (safeBmp != null && safeBmp.height > 0) {
+            (safeBmp.width.toFloat() / safeBmp.height.toFloat()).coerceIn(0.4f, 2.2f)
+        } else {
+            DEFAULT_PDF_ASPECT
+        }
+
+        // Size card to actual PDF page aspect ratio, leaving plenty of visible whiteboard around it.
+        val desiredWpx = containerW * attachment.windowWidthFraction.coerceIn(0.28f, 0.72f)
+        val maxCardHpx = containerH * 0.76f
+        val cardWpx: Float
+        val cardHpx: Float
+        if (desiredWpx / pageAspect > maxCardHpx) {
+            cardHpx = maxCardHpx
+            cardWpx = cardHpx * pageAspect
+        } else {
+            cardWpx = desiredWpx
+            cardHpx = cardWpx / pageAspect
+        }
+        val cardWDp = with(density) { cardWpx.toDp() }
+        val cardHDp = with(density) { cardHpx.toDp() }
+
+        // World-space top-left of the pinned PDF card (shared single source of truth with WhiteboardCanvasView).
+        val worldLeftPx = (containerW * attachment.windowXFraction)
+            .coerceIn(0f, (containerW - cardWpx).coerceAtLeast(0f))
+        val worldTopPx = (containerH * attachment.windowYFraction)
+            .coerceIn(0f, (containerH - cardHpx).coerceAtLeast(0f))
+
+        // Screen-space top-left of the card after unified board zoom & pan (pivot = (0, 0)).
+        val safeZoom = zoomScale.coerceIn(0.25f, 5.0f)
+        val cardScreenX = worldLeftPx * safeZoom + panOffsetX
+        val cardScreenY = worldTopPx * safeZoom + panOffsetY
+
+        val renderWidthPx = (cardWpx * safeZoom.coerceAtLeast(1f))
             .roundToInt()
             .coerceIn(540, MAX_PDF_RENDER_WIDTH_PX)
 
@@ -201,332 +268,380 @@ fun FloatingPdfWindow(
             }
         }
 
-        // Attached Full-Board PDF Layer (shares exact zoom/pan transform with whiteboard)
-        AnimatedVisibility(
-            visible = !attachment.isMinimized,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        // Pinned PDF Document Card (touches outside this card pass straight through to WhiteboardCanvasView)
+        if (!attachment.isMinimized) {
+            val touchSlopPx = with(density) { 12.dp.toPx() }
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF0E1116).copy(alpha = 0.92f))
-                    .clipToBounds()
-                    .pointerInput(attachment.sourceUriOrPath, attachment.currentPage, effectivePanZoom, zoomScale, panOffsetX, panOffsetY) {
-                        var currentZoom = zoomScale
-                        var currentPanX = panOffsetX
-                        var currentPanY = panOffsetY
+                    .size(width = cardWDp, height = cardHDp)
+                    .graphicsLayer(
+                        transformOrigin = TransformOrigin(0f, 0f),
+                        translationX = cardScreenX,
+                        translationY = cardScreenY,
+                        scaleX = safeZoom,
+                        scaleY = safeZoom,
+                    )
+                    .shadow(elevation = 10.dp, shape = RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(6.dp))
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(6.dp),
+                    )
+                    .background(Color.White)
+                    .pointerInput(attachment.sourceUriOrPath) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
+                            var pinchMoved = false
+                            var accumulatedMove = 0f
                             do {
                                 val event = awaitPointerEvent()
                                 val pressedCount = event.changes.count { it.pressed }
-                                // In Pan/Zoom mode handle 1-finger pan + 2-finger pinch.
-                                // In Draw mode handle ONLY 2+ finger pinch/pan so 1-finger writing passes through untouched.
-                                if (effectivePanZoom || pressedCount >= 2) {
+                                val wantsPan = latestEffectivePanZoom
+                                if (wantsPan) {
                                     val zoomChange = event.calculateZoom()
                                     val panChange = event.calculatePan()
                                     if (zoomChange != 1f || panChange.x != 0f || panChange.y != 0f) {
-                                        val nextZoom = (currentZoom * zoomChange).coerceIn(0.6f, 5.0f)
-                                        currentZoom = nextZoom
-                                        currentPanX += panChange.x
-                                        currentPanY += panChange.y
-                                        onViewportChanged(currentZoom, currentPanX, currentPanY)
+                                        val nextZoom = (latestZoom * zoomChange).coerceIn(0.25f, 5.0f)
+                                        val scaleRatio = nextZoom / latestZoom.coerceAtLeast(0.25f)
+                                        val centroid = event.calculateCentroid(useCurrent = true)
+                                        val nextPanX = if (pressedCount >= 2 && zoomChange != 1f) {
+                                            centroid.x - (centroid.x - latestPanX) * scaleRatio + panChange.x
+                                        } else {
+                                            latestPanX + panChange.x
+                                        }
+                                        val nextPanY = if (pressedCount >= 2 && zoomChange != 1f) {
+                                            centroid.y - (centroid.y - latestPanY) * scaleRatio + panChange.y
+                                        } else {
+                                            latestPanY + panChange.y
+                                        }
+                                        latestOnViewportChanged(nextZoom, nextPanX, nextPanY)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } else if (pressedCount == 2) {
+                                    // In Draw mode, only intercept 2-finger pinch/drag once movement exceeds touch slop
+                                    // so quick 2-finger Undo and 3-finger Redo taps are NEVER swallowed.
+                                    val zoomChange = event.calculateZoom()
+                                    val panChange = event.calculatePan()
+                                    accumulatedMove += hypot(panChange.x, panChange.y) + abs(zoomChange - 1f) * 180f
+                                    if (!pinchMoved && accumulatedMove >= touchSlopPx) {
+                                        pinchMoved = true
+                                    }
+                                    if (pinchMoved && (zoomChange != 1f || panChange.x != 0f || panChange.y != 0f)) {
+                                        val nextZoom = (latestZoom * zoomChange).coerceIn(0.25f, 5.0f)
+                                        val scaleRatio = nextZoom / latestZoom.coerceAtLeast(0.25f)
+                                        val centroid = event.calculateCentroid(useCurrent = true)
+                                        val nextPanX = centroid.x - (centroid.x - latestPanX) * scaleRatio + panChange.x
+                                        val nextPanY = centroid.y - (centroid.y - latestPanY) * scaleRatio + panChange.y
+                                        latestOnViewportChanged(nextZoom, nextPanX, nextPanY)
                                         event.changes.forEach { it.consume() }
                                     }
                                 }
                             } while (event.changes.any { it.pressed })
                         }
                     },
-                contentAlignment = Alignment.Center,
             ) {
                 when {
                     loadError != null -> {
-                        Text(
-                            text = loadError.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFFCA5A5),
-                            modifier = Modifier.padding(16.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFF1A1D24)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = loadError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFCA5A5),
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
                     }
 
-                    pageBitmap == null -> {
-                        CircularProgressIndicator(
-                            color = Color(0xFF3B82F6),
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-
-                    else -> {
-                        val rawBmp = pageBitmap
-                        val bmp = rawBmp?.takeUnless { it.isRecycled }
-                        if (bmp == null) {
-                            if (rawBmp != null) {
-                                LaunchedEffect(rawBmp) { pageBitmap = null }
-                            }
+                    safeBmp == null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFFF8FAFC)),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             CircularProgressIndicator(
                                 color = Color(0xFF3B82F6),
                                 modifier = Modifier.size(28.dp),
                             )
-                        } else {
-                            val aspect = (bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat())
-                                .coerceIn(0.4f, 2.2f)
-
-                            BoxWithConstraints(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(top = 56.dp, bottom = 76.dp, start = 12.dp, end = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val maxW = maxWidth
-                                val maxH = maxHeight
-                                if (maxW > 4.dp && maxH > 4.dp) {
-                                    val fitW = if (maxW / maxH > aspect) maxH * aspect else maxW
-                                    val fitH = (fitW / aspect).coerceAtLeast(4.dp)
-
-                                    var lastSyncedPage by remember { mutableIntStateOf(-1) }
-
-                                    // Single unified transform container for both PDF page bitmap and ink overlay
-                                    Box(
-                                        modifier = Modifier
-                                            .size(width = fitW, height = fitH)
-                                            .graphicsLayer(
-                                                scaleX = zoomScale,
-                                                scaleY = zoomScale,
-                                                translationX = panOffsetX,
-                                                translationY = panOffsetY,
-                                            ),
-                                    ) {
-                                        Image(
-                                            bitmap = bmp.asImageBitmap(),
-                                            contentDescription = "PDF Page ${attachment.currentPage + 1}",
-                                            contentScale = ContentScale.FillBounds,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(RoundedCornerShape(4.dp)),
-                                        )
-
-                                        // ALWAYS composed so ink stays visible in Pan/Zoom mode.
-                                        // Uses identity local transform because parent graphicsLayer already
-                                        // applies zoomScale/panOffsetX/panOffsetY to both rendering & touch dispatch.
-                                        AndroidView(
-                                            modifier = Modifier.fillMaxSize(),
-                                            factory = { ctx ->
-                                                PdfInkOverlayView(ctx).apply {
-                                                    bindController(pdfInkController)
-                                                    setPalmSensitivity(palmSensitivity)
-                                                    setGesturesEnabled(gesturesEnabled)
-                                                    setScratchOutEnabled(scratchOutEnabled)
-                                                    setInteractionEnabled(!effectivePanZoom)
-                                                    setViewportTransform(1f, 0f, 0f)
-                                                    this.onStrokeCommitted = onPdfStrokeCommitted
-                                                    this.onUndoTriggered = onPdfStrokeCommitted
-                                                    this.onRedoTriggered = onPdfStrokeCommitted
-                                                }
-                                            },
-                                            update = { overlay ->
-                                                overlay.bindController(pdfInkController)
-                                                overlay.setPalmSensitivity(palmSensitivity)
-                                                overlay.setGesturesEnabled(gesturesEnabled)
-                                                overlay.setScratchOutEnabled(scratchOutEnabled)
-                                                overlay.setInteractionEnabled(!effectivePanZoom)
-                                                overlay.setViewportTransform(1f, 0f, 0f)
-                                                overlay.onStrokeCommitted = onPdfStrokeCommitted
-                                                overlay.onUndoTriggered = onPdfStrokeCommitted
-                                                overlay.onRedoTriggered = onPdfStrokeCommitted
-                                                if (lastSyncedPage != attachment.currentPage) {
-                                                    lastSyncedPage = attachment.currentPage
-                                                    overlay.refreshFromController()
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
                         }
+                    }
+
+                    else -> {
+                        Image(
+                            bitmap = safeBmp.asImageBitmap(),
+                            contentDescription = "PDF Page ${attachment.currentPage + 1}",
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        // ALWAYS composed so ink stays visible in Pan/Zoom mode.
+                        // Uses identity local transform because parent graphicsLayer applies the exact
+                        // TransformOrigin(0f, 0f) + translation + scale matrix to both drawing and touch dispatch.
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                PdfInkOverlayView(ctx).apply {
+                                    bindController(pdfInkController)
+                                    setPalmSensitivity(palmSensitivity)
+                                    setGesturesEnabled(gesturesEnabled)
+                                    setScratchOutEnabled(scratchOutEnabled)
+                                    setInteractionEnabled(!effectivePanZoom)
+                                    setViewportTransform(1f, 0f, 0f)
+                                    this.onStrokeCommitted = onPdfStrokeCommitted
+                                    this.onUndoTriggered = onPdfStrokeCommitted
+                                    this.onRedoTriggered = onPdfStrokeCommitted
+                                }
+                            },
+                            update = { overlay ->
+                                overlay.bindController(pdfInkController)
+                                overlay.setPalmSensitivity(palmSensitivity)
+                                overlay.setGesturesEnabled(gesturesEnabled)
+                                overlay.setScratchOutEnabled(scratchOutEnabled)
+                                overlay.setInteractionEnabled(!effectivePanZoom)
+                                overlay.setViewportTransform(1f, 0f, 0f)
+                                overlay.onStrokeCommitted = onPdfStrokeCommitted
+                                overlay.onUndoTriggered = onPdfStrokeCommitted
+                                overlay.onRedoTriggered = onPdfStrokeCommitted
+                                if (lastSyncedPage != attachment.currentPage) {
+                                    lastSyncedPage = attachment.currentPage
+                                    overlay.refreshFromController()
+                                }
+                            },
+                        )
                     }
                 }
 
-                // Slim Docked Control Strip in Top HUD (no floating borders/drag chrome blocking canvas)
+                // Subtle bottom-right resize handle on the PDF card
                 if (!simpleViewEnabled) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF14171D).copy(alpha = 0.94f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                        shadowElevation = 6.dp,
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 10.dp, start = 12.dp, end = 12.dp),
+                            .align(Alignment.BottomEnd)
+                            .size(22.dp)
+                            .pointerInput(containerW, containerH, pageAspect) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    val att = latestAttachment
+                                    val deltaWFrac = dragAmount.x / containerW
+                                    val nextWFrac = (att.windowWidthFraction + deltaWFrac).coerceIn(0.28f, 0.72f)
+                                    val nextHFrac = ((containerW * nextWFrac) / pageAspect / containerH).coerceIn(0.2f, 0.85f)
+                                    latestOnGeometryChanged(
+                                        att.windowXFraction,
+                                        att.windowYFraction,
+                                        nextWFrac,
+                                        nextHFrac,
+                                    )
+                                }
+                            },
+                        contentAlignment = Alignment.BottomEnd,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Box(
+                            modifier = Modifier
+                                .padding(3.dp)
+                                .size(9.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color(0xFF3B82F6).copy(alpha = 0.72f)),
+                        )
+                    }
+                }
+            }
+
+            // Slim control strip attached cleanly to the top edge of the PDF card (unscaled for crisp readability)
+            if (!simpleViewEnabled) {
+                val stripGapPx = with(density) { 6.dp.toPx() }
+                val stripMinMarginPx = with(density) { 8.dp.toPx() }
+                val stripW = stripSize.width.toFloat().coerceAtLeast(1f)
+                val stripH = stripSize.height.toFloat().coerceAtLeast(with(density) { 36.dp.toPx() })
+                val maxStripX = (containerW - stripW - stripMinMarginPx).coerceAtLeast(stripMinMarginPx)
+                val maxStripY = (containerH - stripH - stripMinMarginPx).coerceAtLeast(stripMinMarginPx)
+                val stripX = cardScreenX.coerceIn(stripMinMarginPx, maxStripX)
+                val stripY = (cardScreenY - stripH - stripGapPx).coerceIn(stripMinMarginPx, maxStripY)
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF14171D).copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .onSizeChanged { stripSize = it }
+                        .graphicsLayer(
+                            transformOrigin = TransformOrigin(0f, 0f),
+                            translationX = stripX,
+                            translationY = stripY,
+                        ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            text = attachment.displayName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFFF3F4F6),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(96.dp),
+                        )
+
+                        // Page Stepper: < 1/N >
+                        IconButton(
+                            onClick = { onPageChanged(attachment.currentPage - 1, totalPages) },
+                            enabled = attachment.currentPage > 0,
+                            modifier = Modifier.size(24.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Previous PDF Page",
+                                tint = if (attachment.currentPage > 0) Color(0xFFF3F4F6) else Color(0xFF4B5563),
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                        AnimatedContent(
+                            targetState = "${attachment.currentPage + 1}/${totalPages.coerceAtLeast(1)}",
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "pdfPageText",
+                        ) { txt ->
+                            Text(
+                                text = txt,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFD1D5DB),
+                            )
+                        }
+                        IconButton(
+                            onClick = { onPageChanged(attachment.currentPage + 1, totalPages) },
+                            enabled = attachment.currentPage < totalPages - 1,
+                            modifier = Modifier.size(24.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Next PDF Page",
+                                tint = if (attachment.currentPage < totalPages - 1) Color(0xFFF3F4F6) else Color(0xFF4B5563),
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+
+                        // Dark Ink quick preset for white PDF paper
+                        val darkInkSelected = activeToolbarState.selectedColorArgb == 0xFF0F172AL
+                        Box(
+                            modifier = Modifier
+                                .size(17.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF0F172A))
+                                .border(
+                                    width = if (darkInkSelected) 2.dp else 1.dp,
+                                    color = if (darkInkSelected) Color(0xFF3B82F6) else Color.White.copy(alpha = 0.45f),
+                                    shape = CircleShape,
+                                )
+                                .clickable(onClick = onSelectDarkInkForPdf),
+                        )
+
+                        // Draw vs Pan toggle pill
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (!effectivePanZoom) {
+                                Color(0xFF2563EB).copy(alpha = 0.24f)
+                            } else {
+                                Color(0xFF262A33)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (!effectivePanZoom) {
+                                    Color(0xFF3B82F6).copy(alpha = 0.65f)
+                                } else {
+                                    Color.White.copy(alpha = 0.14f)
+                                },
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable {
+                                    interactionMode = if (interactionMode == PdfInteractionMode.ANNOTATE) {
+                                        PdfInteractionMode.PAN_ZOOM
+                                    } else {
+                                        PdfInteractionMode.ANNOTATE
+                                    }
+                                },
                         ) {
                             Text(
-                                text = attachment.displayName,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
+                                text = if (!effectivePanZoom) "Draw" else "Pan",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFF3F4F6),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.width(120.dp),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             )
+                        }
 
-                            // Page Stepper: < 1/N >
-                            IconButton(
-                                onClick = { onPageChanged(attachment.currentPage - 1, totalPages) },
-                                enabled = attachment.currentPage > 0,
-                                modifier = Modifier.size(26.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                    contentDescription = "Previous PDF Page",
-                                    tint = if (attachment.currentPage > 0) Color(0xFFF3F4F6) else Color(0xFF4B5563),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            AnimatedContent(
-                                targetState = "${attachment.currentPage + 1}/${totalPages.coerceAtLeast(1)}",
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                label = "pdfPageText",
-                            ) { txt ->
-                                Text(
-                                    text = txt,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFD1D5DB),
-                                )
-                            }
-                            IconButton(
-                                onClick = { onPageChanged(attachment.currentPage + 1, totalPages) },
-                                enabled = attachment.currentPage < totalPages - 1,
-                                modifier = Modifier.size(26.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = "Next PDF Page",
-                                    tint = if (attachment.currentPage < totalPages - 1) Color(0xFFF3F4F6) else Color(0xFF4B5563),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-
-                            // Dark Ink quick preset for white PDF paper
-                            val darkInkSelected = activeToolbarState.selectedColorArgb == 0xFF0F172AL
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF0F172A))
-                                    .border(
-                                        width = if (darkInkSelected) 2.dp else 1.dp,
-                                        color = if (darkInkSelected) Color(0xFF3B82F6) else Color.White.copy(alpha = 0.45f),
-                                        shape = CircleShape,
-                                    )
-                                    .clickable(onClick = onSelectDarkInkForPdf),
+                        // Snip button
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = Color(0xFF262A33),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable(onClick = onSnipToBoard),
+                        ) {
+                            Text(
+                                text = "Snip",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFF3F4F6),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             )
+                        }
 
-                            // Draw vs Pan toggle pill
-                            Surface(
-                                shape = RoundedCornerShape(7.dp),
-                                color = if (!effectivePanZoom) {
-                                    Color(0xFF2563EB).copy(alpha = 0.24f)
-                                } else {
-                                    Color(0xFF262A33)
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (!effectivePanZoom) {
-                                        Color(0xFF3B82F6).copy(alpha = 0.65f)
-                                    } else {
-                                        Color.White.copy(alpha = 0.14f)
-                                    },
-                                ),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .clickable {
-                                        interactionMode = if (interactionMode == PdfInteractionMode.ANNOTATE) {
-                                            PdfInteractionMode.PAN_ZOOM
-                                        } else {
-                                            PdfInteractionMode.ANNOTATE
-                                        }
-                                    },
-                            ) {
-                                Text(
-                                    text = if (!effectivePanZoom) "Draw" else "Pan",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFF3F4F6),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-
-                            // Snip button
+                        // Zoom Reset when zoomed
+                        if (safeZoom < 0.96f || safeZoom > 1.05f) {
                             Surface(
                                 shape = RoundedCornerShape(7.dp),
                                 color = Color(0xFF262A33),
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(7.dp))
-                                    .clickable(onClick = onSnipToBoard),
+                                    .clickable { onViewportChanged(1f, 0f, 0f) },
                             ) {
                                 Text(
-                                    text = "Snip",
+                                    text = "${(safeZoom * 100).toInt()}%",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFF3F4F6),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    color = Color(0xFFE5E7EB),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                 )
                             }
+                        }
 
-                            // Zoom Reset when zoomed
-                            if (zoomScale < 0.96f || zoomScale > 1.05f) {
-                                Surface(
-                                    shape = RoundedCornerShape(7.dp),
-                                    color = Color(0xFF262A33),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                        // Minimize
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onToggleMinimized(true) },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .clickable { onViewportChanged(1f, 0f, 0f) },
-                                ) {
-                                    Text(
-                                        text = "${(zoomScale * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFE5E7EB),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
-
-                            // Minimize
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color.Transparent,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { onToggleMinimized(true) },
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(10.dp)
-                                            .height(2.dp)
-                                            .background(Color(0xFF9CA3AF)),
-                                    )
-                                }
-                            }
-
-                            // Detach / Close PDF
-                            IconButton(
-                                onClick = onClose,
-                                modifier = Modifier.size(24.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Detach PDF",
-                                    tint = Color(0xFF9CA3AF),
-                                    modifier = Modifier.size(15.dp),
+                                        .width(10.dp)
+                                        .height(2.dp)
+                                        .background(Color(0xFF9CA3AF)),
                                 )
                             }
+                        }
+
+                        // Detach / Close PDF
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.size(22.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Detach PDF",
+                                tint = Color(0xFF9CA3AF),
+                                modifier = Modifier.size(14.dp),
+                            )
                         }
                     }
                 }
@@ -537,3 +652,4 @@ fun FloatingPdfWindow(
 
 /** Matches the renderer's hard cap so the UI never requests a wider bitmap than it can use. */
 private const val MAX_PDF_RENDER_WIDTH_PX = 1080
+private const val DEFAULT_PDF_ASPECT = 0.707f
