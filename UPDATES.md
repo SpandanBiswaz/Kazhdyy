@@ -4,6 +4,15 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 
 ---
 
+## v2.2.4
+- **Manual "Check for Updates" Button in About Dialog:** Added a compact dark-slate **`Check for Updates`** button right below `v2.2.4` inside the About dialog with inline `Checking...` progress, up-to-date confirmation, offline error messaging, and direct handoff to the Update Found dialog when a newer version is available.
+- **Uniform Versioned APK Naming (`kazhdyy-vX.X.X.apk`):** Switched releases and `AppUpdateChecker` to prefer `kazhdyy-vX.X.X.apk` (regex `^kazhdyy-v\d+\.\d+\.\d+\.apk$`, fallback to first `.apk` asset) so every release APK is clearly versioned.
+- **Fixed Zoomed PDF Ink Offset:** Laid out the PDF card and `PdfInkOverlayView` directly at the exact zoomed pixel size and position (removing `graphicsLayer` scale from `AndroidView`) so drawing at `167%` or any zoom level lands directly under your finger/stylus tip with zero vertical drift. Kept `staticInkBitmap` capped at `1080×1440` to stay strictly under 100 MB RAM.
+- **Fixed Dual Board Exit Merging Right-Side Strokes:** Exiting Dual Board mode now snapshots and merges right-pane strokes with the exact right-half horizontal offset, rebuilds the offscreen bitmap cache, and marks the board dirty so cyan right-side strokes are never lost.
+- **Clearer Zoom & Move Highlight:** Strengthened the active highlight border/fill on **`Zoom & Move`** inside the Pen popover so active Pan/Zoom mode is unmistakable.
+- **Tuned Scratch-Out Erase:** Adjusted the timestamp-based velocity gate (`>= 1.25f px/ms`, `>= 150ms`) so deliberate fast scratch-outs erase crisply without triggering on slow careful handwriting.
+- Bumped app version to **`2.2.4` (`versionCode = 8`)**, updated About dialog to **`v2.2.4`**, and synced `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
 ## v2.2.3
 - **Automatic GitHub Release Update Checker:** Checks `SpandanBiswaz/Kazhdyy` silently in the background every time the app opens using lightweight `HttpURLConnection` + `org.json.JSONObject` (zero extra networking libraries, stays strictly under 100 MB RAM).
 - **In-App Update Found Prompt:** When a newer release is available, a clean dark-slate dialog displays the latest version, current version comparison, and scrollable GitHub release notes with **Yes / No** buttons.

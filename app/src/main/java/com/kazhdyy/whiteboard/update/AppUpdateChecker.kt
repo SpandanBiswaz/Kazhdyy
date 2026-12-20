@@ -28,6 +28,12 @@ data class AppUpdateInfo(
     val apkDownloadUrl: String?,
 )
 
+sealed class UpdateCheckResult {
+    data class UpdateAvailable(val info: AppUpdateInfo) : UpdateCheckResult()
+    data object UpToDate : UpdateCheckResult()
+    data object Error : UpdateCheckResult()
+}
+
 /**
  * Lightweight, zero-dependency GitHub Release update checker using only
  * [HttpURLConnection] and [org.json.JSONObject] to keep RAM strictly under 100 MB.
@@ -36,7 +42,8 @@ object AppUpdateChecker {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/SpandanBiswaz/Kazhdyy/releases/latest"
-    private const val PREFERRED_APK_NAME = "Kazhdyy-universal.apk"
+    private val VERSIONED_APK_REGEX =
+        Regex("""^kazhdyy-v\d+\.\d+\.\d+\.apk$""", RegexOption.IGNORE_CASE)
     private const val CONNECT_TIMEOUT_MS = 5_000
     private const val READ_TIMEOUT_MS = 5_000
 
@@ -46,7 +53,18 @@ object AppUpdateChecker {
      */
     suspend fun checkForUpdate(
         currentVersionName: String = BuildConfig.VERSION_NAME,
-    ): AppUpdateInfo? = withContext(Dispatchers.IO) {
+    ): AppUpdateInfo? = when (val result = checkForUpdateResult(currentVersionName)) {
+        is UpdateCheckResult.UpdateAvailable -> result.info
+        UpdateCheckResult.UpToDate, UpdateCheckResult.Error -> null
+    }
+
+    /**
+     * Checks GitHub Releases on [Dispatchers.IO] and distinguishes up-to-date vs. error/offline
+     * for manual "Check for Updates" actions in the About dialog.
+     */
+    suspend fun checkForUpdateResult(
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+    ): UpdateCheckResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
@@ -59,18 +77,18 @@ object AppUpdateChecker {
             }
 
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                return@withContext null
+                return@withContext UpdateCheckResult.Error
             }
 
             val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val release = parseReleaseJson(body) ?: return@withContext null
+            val release = parseReleaseJson(body) ?: return@withContext UpdateCheckResult.Error
             if (isNewerVersion(release.versionName, currentVersionName)) {
-                release
+                UpdateCheckResult.UpdateAvailable(release)
             } else {
-                null
+                UpdateCheckResult.UpToDate
             }
         } catch (_: Exception) {
-            null
+            UpdateCheckResult.Error
         } finally {
             connection?.disconnect()
         }
@@ -97,7 +115,7 @@ object AppUpdateChecker {
                     val name = asset.optString("name", "").trim()
                     val downloadUrl = asset.optString("browser_download_url", "").trim()
                     if (downloadUrl.isEmpty()) continue
-                    if (name.equals(PREFERRED_APK_NAME, ignoreCase = true)) {
+                    if (VERSIONED_APK_REGEX.matches(name)) {
                         preferredUrl = downloadUrl
                         break
                     } else if (fallbackApkUrl == null && name.endsWith(".apk", ignoreCase = true)) {
@@ -157,7 +175,7 @@ object AppUpdateChecker {
         }
 
         val appContext = context.applicationContext
-        val fileName = "Kazhdyy-v${update.versionName}.apk"
+        val fileName = "kazhdyy-v${update.versionName}.apk"
         val targetDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
         val targetFile = if (targetDir != null) File(targetDir, fileName) else null
 

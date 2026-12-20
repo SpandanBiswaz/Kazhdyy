@@ -618,8 +618,18 @@ class BoardPaneController(
         redoStack.clear()
     }
 
-    fun mergeStrokesFromSecondary(secondaryStrokes: List<StrokeData>) {
-        val valid = secondaryStrokes.filter { it.points.isNotEmpty() }
+    fun mergeStrokesFromSecondary(secondaryStrokes: List<StrokeData>, offsetX: Float = 0f) {
+        val valid = secondaryStrokes
+            .filter { it.points.isNotEmpty() }
+            .map { stroke ->
+                if (offsetX == 0f) {
+                    stroke
+                } else {
+                    stroke.copy(
+                        points = stroke.points.map { pt -> pt.copy(x = pt.x + offsetX) },
+                    )
+                }
+            }
         if (valid.isEmpty()) return
 
         _strokes.addAll(valid)

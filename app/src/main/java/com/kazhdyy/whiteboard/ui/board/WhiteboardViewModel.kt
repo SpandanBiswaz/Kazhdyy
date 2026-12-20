@@ -222,13 +222,16 @@ class WhiteboardViewModel(
         _uiState.update { it.copy(simpleViewEnabled = !it.simpleViewEnabled) }
     }
 
-    fun toggleDualMode() {
+    fun toggleDualMode(boardWidthPx: Int = 0) {
         if (_uiState.value.dualModeEnabled) {
-            // Exiting: Merge right-pane strokes back into left
-            val rightStrokes = rightController.strokes
+            // Exiting: snapshot & merge right-pane strokes into left, offset into the right half
+            val rightStrokes = rightController.strokes.toList()
             if (rightStrokes.isNotEmpty()) {
-                leftController.mergeStrokesFromSecondary(rightStrokes)
+                val rightOffsetX = if (boardWidthPx > 0) boardWidthPx * 0.5f else 0f
+                leftController.mergeStrokesFromSecondary(rightStrokes, offsetX = rightOffsetX)
                 rightController.loadStrokes(emptyList(), resetHistory = true)
+                snapshotCurrentPageFromControllers()
+                markDirty()
                 _uiState.update { it.copy(statusBannerMessage = "Dual Board exit: ${rightStrokes.size} strokes merged.") }
             }
         } else {
@@ -238,6 +241,7 @@ class WhiteboardViewModel(
 
         snapshotCurrentPageFromControllers()
         _uiState.update { it.copy(dualModeEnabled = !it.dualModeEnabled) }
+        leftController.onNeedsFullBitmapRebuild?.invoke()
     }
 
     fun setUiSizePreset(preset: UiSizePreset) {

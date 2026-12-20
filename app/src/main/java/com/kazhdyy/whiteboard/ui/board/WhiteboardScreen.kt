@@ -737,7 +737,7 @@ fun WhiteboardScreen(
                                     },
                                     onToggleDual = {
                                         showMenuPopover = false
-                                        vm.toggleDualMode()
+                                        vm.toggleDualMode(canvasWidthPx)
                                     },
                                     onExportPng = {
                                         showMenuPopover = false
@@ -810,7 +810,7 @@ fun WhiteboardScreen(
                                 },
                                 onDualClick = {
                                     closeAllPopovers()
-                                    vm.toggleDualMode()
+                                    vm.toggleDualMode(canvasWidthPx)
                                 },
                             )
                         }
@@ -1027,7 +1027,7 @@ fun WhiteboardScreen(
                                     },
                                     onDualClick = {
                                         closeAllPopovers()
-                                        vm.toggleDualMode()
+                                        vm.toggleDualMode(canvasWidthPx)
                                     },
                                 )
                             }
@@ -1048,7 +1048,7 @@ fun WhiteboardScreen(
                                     },
                                     onToggleDual = {
                                         showMenuPopover = false
-                                        vm.toggleDualMode()
+                                        vm.toggleDualMode(canvasWidthPx)
                                     },
                                     onExportPng = {
                                         showMenuPopover = false
@@ -1438,7 +1438,7 @@ fun WhiteboardScreen(
                 onOpenGraphPlotter = { eq ->
                     vm.insertCoordinateGraph(eq, canvasWidthPx.toFloat(), canvasHeightPx.toFloat(), lastTouchedRightPane)
                 },
-                onToggleDualMode = { vm.toggleDualMode() },
+                onToggleDualMode = { vm.toggleDualMode(canvasWidthPx) },
                 onActivateLasso = {
                     val targetCtrl = if (lastTouchedRightPane && uiState.dualModeEnabled) vm.rightController else vm.leftController
                     targetCtrl.selectTool(BoardTool.LASSO)
@@ -2866,9 +2866,9 @@ private fun RefPenPopover(
                 val zoomMoveActive = toolState.selectedTool == BoardTool.PAN
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (zoomMoveActive) DockPalette.AccentSky.copy(alpha = 0.24f) else Color(0xFF13161E),
+                    color = if (zoomMoveActive) DockPalette.AccentSky.copy(alpha = 0.34f) else Color(0xFF13161E),
                     border = BorderStroke(
-                        if (zoomMoveActive) 1.dp else 0.5.dp,
+                        if (zoomMoveActive) 1.5.dp else 0.5.dp,
                         if (zoomMoveActive) DockPalette.AccentSky else Color.White.copy(alpha = 0.14f),
                     ),
                     modifier = Modifier

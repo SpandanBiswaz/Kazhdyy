@@ -176,15 +176,15 @@ object ShapeRecognizer {
         val firstT = points.first().t
         val lastT = points.last().t
         val totalDurationMs = lastT - firstT
-        // Hard gate: require real timestamps and at least 180ms total duration
+        // Hard gate: require real timestamps and at least 150ms total duration
         if (firstT <= 0L && lastT <= 0L) return false
-        if (totalDurationMs < 180L) return false
+        if (totalDurationMs < 150L) return false
 
         val safeDensity = density.coerceAtLeast(0.75f)
         val bounds = computeBounds(points)
         val pathLen = computePathLength(points)
         // Require a tight scribbled bounding box with meaningful path length
-        if (bounds.diag < 30f * safeDensity || pathLen < bounds.diag * 2.3f) {
+        if (bounds.diag < 30f * safeDensity || pathLen < bounds.diag * 2.1f) {
             return false
         }
 
@@ -241,10 +241,10 @@ object ShapeRecognizer {
         val avgReversalSpeedPxPerMs = reversalSegmentSpeeds.average().toFloat()
         val overallAvgSpeedPxPerMs = pathLen / totalDurationMs.toFloat()
 
-        // Hard gate: if average speed is below 1.6f px/ms (normal/slow writing), immediately return false
-        val minSpeedPxPerMs = 1.6f
+        // Hard gate: if average speed is below 1.25f px/ms (normal/slow writing), immediately return false
+        val minSpeedPxPerMs = 1.25f
         if (avgReversalSpeedPxPerMs < minSpeedPxPerMs) return false
-        if (overallAvgSpeedPxPerMs < minSpeedPxPerMs) return false
+        if (overallAvgSpeedPxPerMs < minSpeedPxPerMs * 0.85f) return false
 
         return true
     }

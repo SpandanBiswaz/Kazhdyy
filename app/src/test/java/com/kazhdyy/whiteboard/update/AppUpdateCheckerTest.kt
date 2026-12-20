@@ -21,7 +21,7 @@ class AppUpdateCheckerTest {
     }
 
     @Test
-    fun parseReleaseJson_prefersUniversalApkAsset() {
+    fun parseReleaseJson_prefersVersionedApkAsset() {
         val json = """
             {
               "tag_name": "v2.2.4",
@@ -33,8 +33,8 @@ class AppUpdateCheckerTest {
                   "browser_download_url": "https://example.com/debug.apk"
                 },
                 {
-                  "name": "Kazhdyy-universal.apk",
-                  "browser_download_url": "https://example.com/Kazhdyy-universal.apk"
+                  "name": "kazhdyy-v2.2.4.apk",
+                  "browser_download_url": "https://example.com/kazhdyy-v2.2.4.apk"
                 }
               ]
             }
@@ -45,7 +45,7 @@ class AppUpdateCheckerTest {
         assertEquals("2.2.4", parsed?.versionName)
         assertEquals("v2.2.4", parsed?.tagName)
         assertEquals("Bug fixes and improvements", parsed?.releaseNotes)
-        assertEquals("https://example.com/Kazhdyy-universal.apk", parsed?.apkDownloadUrl)
+        assertEquals("https://example.com/kazhdyy-v2.2.4.apk", parsed?.apkDownloadUrl)
     }
 
     @Test

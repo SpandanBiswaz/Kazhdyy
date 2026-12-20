@@ -70,6 +70,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,7 +99,10 @@ import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_TITLE
 import com.kazhdyy.whiteboard.model.StrokeData
 import com.kazhdyy.whiteboard.ui.board.StrokeMiniPreviewCanvas
 import com.kazhdyy.whiteboard.ui.theme.KazhdyyTokens
+import com.kazhdyy.whiteboard.update.AppUpdateChecker
 import com.kazhdyy.whiteboard.update.AppUpdateInfo
+import com.kazhdyy.whiteboard.update.UpdateCheckResult
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -131,6 +135,7 @@ fun HomeScreen(
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var manualUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var renameTarget by remember { mutableStateOf<BoardSummary?>(null) }
     var deleteTarget by remember { mutableStateOf<BoardSummary?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -295,7 +300,13 @@ fun HomeScreen(
     }
 
     if (showAboutDialog) {
-        AboutDialog(onDismiss = { showAboutDialog = false })
+        AboutDialog(
+            onDismiss = { showAboutDialog = false },
+            onUpdateFound = { found ->
+                showAboutDialog = false
+                manualUpdateInfo = found
+            },
+        )
     }
 
     renameTarget?.let { target ->
@@ -320,11 +331,18 @@ fun HomeScreen(
         )
     }
 
-    availableUpdate?.let { update ->
+    val activeUpdatePrompt = manualUpdateInfo ?: availableUpdate
+    activeUpdatePrompt?.let { update ->
         UpdateAvailableDialog(
             update = update,
-            onConfirm = { onAcceptUpdate(update) },
-            onDismiss = onDismissUpdate,
+            onConfirm = {
+                manualUpdateInfo = null
+                onAcceptUpdate(update)
+            },
+            onDismiss = {
+                manualUpdateInfo = null
+                onDismissUpdate()
+            },
         )
     }
 }
@@ -869,7 +887,16 @@ private fun SubjectBoardCard(
 }
 
 @Composable
-private fun AboutDialog(onDismiss: () -> Unit) {
+private fun AboutDialog(
+    onDismiss: () -> Unit,
+    onUpdateFound: (AppUpdateInfo) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val currentVersionClean = BuildConfig.VERSION_NAME.substringBefore('-')
+    var isChecking by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(18.dp),
@@ -938,12 +965,78 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "v2.2.3",
+                            text = "v2.2.4",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = KazhdyyTokens.AccentCobaltSoft,
                             textAlign = TextAlign.Center,
                         )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF1C2029),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isChecking) Color(0xFF3B82F6) else Color(0xFF2D3342),
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !isChecking) {
+                                    isChecking = true
+                                    statusMessage = null
+                                    statusIsError = false
+                                    scope.launch {
+                                        when (val result = AppUpdateChecker.checkForUpdateResult(BuildConfig.VERSION_NAME)) {
+                                            is UpdateCheckResult.UpdateAvailable -> {
+                                                isChecking = false
+                                                onUpdateFound(result.info)
+                                            }
+                                            UpdateCheckResult.UpToDate -> {
+                                                isChecking = false
+                                                statusIsError = false
+                                                statusMessage = "You're on the latest version (v$currentVersionClean)"
+                                            }
+                                            UpdateCheckResult.Error -> {
+                                                isChecking = false
+                                                statusIsError = true
+                                                statusMessage = "Couldn't check for updates. Check your internet connection."
+                                            }
+                                        }
+                                    }
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (isChecking) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(13.dp),
+                                        color = Color(0xFF3B82F6),
+                                        strokeWidth = 1.8.dp,
+                                    )
+                                }
+                                Text(
+                                    text = if (isChecking) "Checking..." else "Check for Updates",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isChecking) Color(0xFF93C5FD) else Color(0xFFF3F4F6),
+                                )
+                            }
+                        }
+
+                        statusMessage?.let { msg ->
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (statusIsError) Color(0xFFFCA5A5) else Color(0xFF86EFAC),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
 

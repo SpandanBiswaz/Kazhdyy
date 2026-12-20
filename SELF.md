@@ -93,3 +93,29 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 30s`, 50 actionable tasks).
 - Copied `app\build\outputs\apk\release\app-release.apk` → `Kazhdyy-universal.apk`.
 - Bumped `app/build.gradle.kts` to `versionCode = 7`, `versionName = "2.2.3"` and synced `HomeScreen.kt`, `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
+---
+
+## v2.2.4 Video-Test Fixes, Manual Update Check & Versioned APK Naming (2026-12-20)
+### Root Causes Caught & Fixed
+1. **Zoomed PDF ink still shifted below fingertip (`FloatingPdfWindow.kt`, `PdfInkOverlayView.kt`):**
+   - Scaling an `AndroidView` with Compose `graphicsLayer(scaleX, scaleY)` can produce inverse-matrix touch offsets across Android/smartboard versions.
+   - **Fix:** Laid out the PDF card `Box` directly at its exact zoomed screen pixel size (`scaledWpx = cardWpx * safeZoom`, `scaledHpx = cardHpx * safeZoom`) and `.offset { IntOffset(cardScreenX.roundToInt(), cardScreenY.roundToInt()) }` with NO `graphicsLayer` scaling on the `AndroidView`. Capped `PdfInkOverlayView`'s `staticInkBitmap` at `1080×1440` with proportional `sx`/`sy` drawing so RAM stays strictly under 100 MB even at 500% zoom.
+2. **Dual Board exit dropped right-side (cyan) strokes (`BoardPaneController.kt`, `WhiteboardViewModel.kt`, `WhiteboardScreen.kt`):**
+   - `toggleDualMode()` merged `rightController.strokes` without offsetting `x` from right-pane local `[0 .. w/2]` to full-board `[w/2 .. w]`, didn't copy the backing list before clearing, and didn't call `markDirty()`.
+   - **Fix:** Updated `toggleDualMode(boardWidthPx)` (passed `canvasWidthPx` from all 5 call sites) to snapshot `toList()`, offset merged stroke `x` by `boardWidthPx * 0.5f`, clear `rightController`, rebuild bitmap cache, and call `markDirty()`.
+3. **Uniform APK Naming (`kazhdyy-vX.X.X.apk`):**
+   - Updated `AppUpdateChecker.kt` and `AppUpdateCheckerTest.kt` to prefer assets matching `^kazhdyy-v\d+\.\d+\.\d+\.apk$` (case-insensitive), falling back to the first `.apk` asset.
+   - Updated `AGENTS.md` and `README.md` release instructions to copy and attach `kazhdyy-vX.X.X.apk`.
+4. **Manual "Check for Updates" Button (`AppUpdateChecker.kt`, `HomeScreen.kt`):**
+   - Added `UpdateCheckResult` (`UpdateAvailable`, `UpToDate`, `Error`) and `checkForUpdateResult(...)` in `AppUpdateChecker.kt`.
+   - Added a compact dark-slate `Check for Updates` button inside `AboutDialog` with inline `Checking...` spinner, up-to-date message, offline error message, and direct handoff to `UpdateAvailableDialog` (even if dismissed earlier in the session).
+5. **Zoom & Move Highlight & Scratch-Out Tuning (`WhiteboardScreen.kt`, `ShapeRecognizer.kt`):**
+   - Strengthened active `Zoom & Move` highlight inside `RefPenPopover` (`0.34f` sky fill, `1.5.dp` border).
+   - Tuned `ShapeRecognizer.isScratchOutGesture` (`>= 150ms`, `pathLen >= diag * 2.1f`, `>= 1.25f px/ms` reversal speed, `0.85x` overall speed floor) for crisper deliberate scratch-outs without erasing slow writing.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 56s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 28s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v2.2.4.apk`.
+- Bumped `app/build.gradle.kts` to `versionCode = 8`, `versionName = "2.2.4"` and synced `HomeScreen.kt`, `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -191,8 +193,6 @@ fun FloatingPdfWindow(
             cardWpx = desiredWpx
             cardHpx = cardWpx / pageAspect
         }
-        val cardWDp = with(density) { cardWpx.toDp() }
-        val cardHDp = with(density) { cardHpx.toDp() }
 
         // World-space top-left of the pinned PDF card (shared single source of truth with WhiteboardCanvasView).
         val worldLeftPx = (containerW * attachment.windowXFraction)
@@ -200,12 +200,19 @@ fun FloatingPdfWindow(
         val worldTopPx = (containerH * attachment.windowYFraction)
             .coerceIn(0f, (containerH - cardHpx).coerceAtLeast(0f))
 
-        // Screen-space top-left of the card after unified board zoom & pan (pivot = (0, 0)).
+        // Screen-space bounds after unified board zoom & pan.
+        // We lay out the PDF card directly at its exact zoomed pixel size & offset (NO graphicsLayer scale)
+        // so Android delivers 1:1 view-local MotionEvent coordinates straight to PdfInkOverlayView
+        // with zero pivot/matrix offset mismatch at any zoom level on any smartboard.
         val safeZoom = zoomScale.coerceIn(0.25f, 5.0f)
         val cardScreenX = worldLeftPx * safeZoom + panOffsetX
         val cardScreenY = worldTopPx * safeZoom + panOffsetY
+        val scaledWpx = (cardWpx * safeZoom).coerceAtLeast(16f)
+        val scaledHpx = (cardHpx * safeZoom).coerceAtLeast(16f)
+        val scaledWDp = with(density) { scaledWpx.toDp() }
+        val scaledHDp = with(density) { scaledHpx.toDp() }
 
-        val renderWidthPx = (cardWpx * safeZoom.coerceAtLeast(1f))
+        val renderWidthPx = scaledWpx
             .roundToInt()
             .coerceIn(540, MAX_PDF_RENDER_WIDTH_PX)
 
@@ -273,14 +280,8 @@ fun FloatingPdfWindow(
             val touchSlopPx = with(density) { 12.dp.toPx() }
             Box(
                 modifier = Modifier
-                    .size(width = cardWDp, height = cardHDp)
-                    .graphicsLayer(
-                        transformOrigin = TransformOrigin(0f, 0f),
-                        translationX = cardScreenX,
-                        translationY = cardScreenY,
-                        scaleX = safeZoom,
-                        scaleY = safeZoom,
-                    )
+                    .offset { IntOffset(cardScreenX.roundToInt(), cardScreenY.roundToInt()) }
+                    .size(width = scaledWDp, height = scaledHDp)
                     .shadow(elevation = 10.dp, shape = RoundedCornerShape(6.dp))
                     .clip(RoundedCornerShape(6.dp))
                     .border(

@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.os.SystemClock
 import android.util.SparseArray
 import android.view.MotionEvent
@@ -50,6 +51,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
 
     private var staticInkBitmap: Bitmap? = null
     private var staticInkCanvas: Canvas? = null
+    private val bitmapDstRect = RectF()
 
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -204,9 +206,13 @@ class PdfInkOverlayView(context: Context) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        if (staticInkBitmap?.width != w || staticInkBitmap?.height != h) {
+        // Cap offscreen ink bitmap at 1080×1440 to stay strictly under the 100 MB RAM budget even at 500% zoom.
+        val scaleFactor = minOf(1f, MAX_INK_BITMAP_W.toFloat() / w.toFloat(), MAX_INK_BITMAP_H.toFloat() / h.toFloat())
+        val bw = (w * scaleFactor).toInt().coerceAtLeast(1)
+        val bh = (h * scaleFactor).toInt().coerceAtLeast(1)
+        if (staticInkBitmap?.width != bw || staticInkBitmap?.height != bh) {
             releaseStaticBitmap()
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             staticInkBitmap = bmp
             staticInkCanvas = Canvas(bmp)
         }
@@ -229,16 +235,23 @@ class PdfInkOverlayView(context: Context) : View(context) {
         val canvas = staticInkCanvas ?: return
         val bmp = staticInkBitmap ?: return
         bmp.eraseColor(Color.TRANSPARENT)
-        if (width <= 0 || height <= 0) return
+        if (bmp.width <= 0 || bmp.height <= 0) return
         val strokes = controller?.strokes ?: return
+        val bw = bmp.width.toFloat()
+        val bh = bmp.height.toFloat()
         for (stroke in strokes) {
-            drawNormalizedStroke(canvas, stroke)
+            drawNormalizedStroke(canvas, stroke, bw, bh)
         }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        staticInkBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+        staticInkBitmap?.let { bmp ->
+            if (!bmp.isRecycled) {
+                bitmapDstRect.set(0f, 0f, width.toFloat(), height.toFloat())
+                canvas.drawBitmap(bmp, null, bitmapDstRect, null)
+            }
+        }
 
         val w = width.toFloat().coerceAtLeast(1f)
         for (i in 0 until activeSessions.size()) {
@@ -280,11 +293,14 @@ class PdfInkOverlayView(context: Context) : View(context) {
         val unused = w
     }
 
-    private fun drawNormalizedStroke(canvas: Canvas, stroke: StrokeData) {
+    private fun drawNormalizedStroke(
+        canvas: Canvas,
+        stroke: StrokeData,
+        w: Float = width.toFloat(),
+        h: Float = height.toFloat(),
+    ) {
         val pts = stroke.points
-        if (pts.isEmpty() || width <= 0 || height <= 0) return
-        val w = width.toFloat()
-        val h = height.toFloat()
+        if (pts.isEmpty() || w <= 0f || h <= 0f) return
         val pxWidth = (stroke.strokeWidth * (w / REF_NORM_WIDTH)).coerceAtLeast(1.5f)
 
         if (stroke.isEraser) {
@@ -664,9 +680,12 @@ class PdfInkOverlayView(context: Context) : View(context) {
                 ctrl.eraseIntersectingStrokes(normX, normY, normRadius)
             }
             SessionMode.PIXEL_ERASE, SessionMode.PALM_ERASE -> {
-                staticInkCanvas?.let { inkCanvas ->
-                    clearPaint.strokeWidth = pxWidth
-                    inkCanvas.drawPoint(px, py, clearPaint)
+                staticInkBitmap?.let { bmp ->
+                    val inkCanvas = staticInkCanvas ?: return@let
+                    val sx = bmp.width.toFloat() / w.coerceAtLeast(1f)
+                    val sy = bmp.height.toFloat() / h.coerceAtLeast(1f)
+                    clearPaint.strokeWidth = pxWidth * sx
+                    inkCanvas.drawPoint(px * sx, py * sy, clearPaint)
                 }
             }
             else -> Unit
@@ -734,9 +753,12 @@ class PdfInkOverlayView(context: Context) : View(context) {
                 session.lastPxY = y
             }
             SessionMode.PIXEL_ERASE, SessionMode.PALM_ERASE -> {
-                staticInkCanvas?.let { inkCanvas ->
-                    clearPaint.strokeWidth = session.pixelStrokeWidth
-                    inkCanvas.drawLine(session.lastPxX, session.lastPxY, x, y, clearPaint)
+                staticInkBitmap?.let { bmp ->
+                    val inkCanvas = staticInkCanvas ?: return@let
+                    val sx = bmp.width.toFloat() / w.coerceAtLeast(1f)
+                    val sy = bmp.height.toFloat() / h.coerceAtLeast(1f)
+                    clearPaint.strokeWidth = session.pixelStrokeWidth * sx
+                    inkCanvas.drawLine(session.lastPxX * sx, session.lastPxY * sy, x * sx, y * sy, clearPaint)
                 }
                 session.normPoints.add(StrokePoint((x / w).coerceIn(0f, 1f), (y / h).coerceIn(0f, 1f), 1f, eventTimeMs))
                 session.lastPxX = x
@@ -808,7 +830,9 @@ class PdfInkOverlayView(context: Context) : View(context) {
                         toolKind = session.toolKind,
                         points = session.normPoints.toList(),
                     )
-                    staticInkCanvas?.let { drawNormalizedStroke(it, committed) }
+                    staticInkBitmap?.let { bmp ->
+                        staticInkCanvas?.let { drawNormalizedStroke(it, committed, bmp.width.toFloat(), bmp.height.toFloat()) }
+                    }
                     ctrl.commitStroke(committed)
                     onStrokeCommitted?.invoke()
                 }
@@ -838,5 +862,7 @@ class PdfInkOverlayView(context: Context) : View(context) {
         private const val LASER_LIFETIME_MS = 1400L
         private const val GESTURE_CHORD_WINDOW_MS = 220L
         private const val GESTURE_MAX_TAP_DURATION_MS = 220L
+        private const val MAX_INK_BITMAP_W = 1080
+        private const val MAX_INK_BITMAP_H = 1440
     }
 }
