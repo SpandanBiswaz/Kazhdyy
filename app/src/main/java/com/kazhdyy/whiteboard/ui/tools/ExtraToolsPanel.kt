@@ -378,12 +378,6 @@ fun ExtraToolsSheet(
                                     onClick = { showTableDialog = true },
                                 )
                                 ToolTile(
-                                    drawableRes = R.drawable.ic_quickshape,
-                                    label = "QuickShape",
-                                    active = quickShapeEnabled,
-                                    onClick = { onToggleQuickShape(!quickShapeEnabled) },
-                                )
-                                ToolTile(
                                     drawableRes = R.drawable.ic_scratch_erase,
                                     label = "Scratch Erase",
                                     active = scratchOutEnabled,

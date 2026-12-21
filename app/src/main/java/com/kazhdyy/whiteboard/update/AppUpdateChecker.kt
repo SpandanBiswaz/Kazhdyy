@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.kazhdyy.whiteboard.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -48,8 +49,17 @@ object AppUpdateChecker {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/SpandanBiswaz/Kazhdyy/releases/latest"
+    /** GitHub releases listing used for Kazhdyy TEST prerelease detection (`v1TEST`, `v2TEST`, …). */
+    private const val TEST_RELEASES_URL =
+        "https://api.github.com/repos/SpandanBiswaz/Kazhdyy/releases?per_page=15"
     private val VERSIONED_APK_REGEX =
         Regex("""^kazhdyy-v\d+(\.\d+)*\.apk$""", RegexOption.IGNORE_CASE)
+    /** Matches Kazhdyy TEST prerelease assets such as `kazhdyy-v1TEST.apk` (case-insensitive). */
+    private val TEST_APK_REGEX =
+        Regex("""^kazhdyy-v\d+TEST\.apk$""", RegexOption.IGNORE_CASE)
+    /** Matches TEST tags such as `v1TEST` / `V10test`, capturing the numeric version. */
+    private val TEST_TAG_REGEX =
+        Regex("""^v(\d+)TEST$""", RegexOption.IGNORE_CASE)
     private val VERSION_EXTRACT_REGEX =
         Regex("""^kazhdyy-v(\d+(?:\.\d+)*)\.apk$""", RegexOption.IGNORE_CASE)
     private const val UPDATES_SUBDIR = "updates"
@@ -59,7 +69,8 @@ object AppUpdateChecker {
 
     /**
      * Checks GitHub Releases on [Dispatchers.IO] and returns [AppUpdateInfo] if a newer
-     * semantic version exists, or `null` on up-to-date, offline, timeout, rate-limit, or parse error.
+     * Kazhdyy TEST prerelease (`vXTEST`) exists, or `null` on up-to-date, offline, timeout,
+     * rate-limit, or parse error.
      */
     suspend fun checkForUpdate(
         currentVersionName: String = BuildConfig.VERSION_NAME,
@@ -70,14 +81,15 @@ object AppUpdateChecker {
 
     /**
      * Checks GitHub Releases on [Dispatchers.IO] and distinguishes up-to-date vs. error/offline
-     * for manual "Check for Updates" actions in the About dialog.
+     * for manual "Check for Updates" actions in the About dialog. For Kazhdyy TEST builds
+     * (e.g. `v1TEST`), queries `/releases?per_page=15` and picks the highest `vXTEST` prerelease.
      */
     suspend fun checkForUpdateResult(
         currentVersionName: String = BuildConfig.VERSION_NAME,
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
+            connection = (URL(TEST_RELEASES_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
@@ -91,11 +103,38 @@ object AppUpdateChecker {
             }
 
             val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val release = parseReleaseJson(body) ?: return@withContext UpdateCheckResult.Error
-            if (isNewerVersion(release.versionName, currentVersionName)) {
-                UpdateCheckResult.UpdateAvailable(release)
-            } else {
-                UpdateCheckResult.UpToDate
+            val releases = parseReleasesJson(body) ?: return@withContext UpdateCheckResult.Error
+
+            val currentTest = extractTestNumber(currentVersionName)
+            val candidates = releases
+                .filter { it.isPrerelease }
+                .mapNotNull { release ->
+                    extractTestNumber(release.tagName)?.let { num ->
+                        release to num
+                    }
+                }
+
+            val currentNum = currentTest ?: 0
+            val best = candidates
+                .filter { it.second > currentNum }
+                .maxByOrNull { it.second }
+
+            return@withContext when (val found = best) {
+                null -> UpdateCheckResult.UpToDate
+                else -> {
+                    val asset = findTestApkAsset(found.first.assets)
+                    val downloadUrl = asset?.takeIf { TEST_APK_REGEX.matches(it.name) }?.browser_download_url
+                        ?: found.first.apkDownloadUrl
+                    UpdateCheckResult.UpdateAvailable(
+                    AppUpdateInfo(
+                        versionName = "v${found.second}TEST",
+                        tagName = found.first.tagName,
+                        releaseNotes = found.first.notes,
+                        htmlUrl = found.first.htmlUrl,
+                        apkDownloadUrl = downloadUrl,
+                    )
+                )
+                }
             }
         } catch (_: Exception) {
             UpdateCheckResult.Error
@@ -104,46 +143,109 @@ object AppUpdateChecker {
         }
     }
 
-    internal fun parseReleaseJson(jsonText: String): AppUpdateInfo? {
+    internal data class ReleaseEntry(
+        val tagName: String,
+        val isPrerelease: Boolean,
+        val notes: String,
+        val htmlUrl: String,
+        val apkDownloadUrl: String?,
+        val assets: List<AssetEntry>,
+    ) {
+        internal data class AssetEntry(
+            val name: String,
+            val browser_download_url: String,
+        )
+    }
+
+    /**
+     * Parses the `/releases?per_page=N` JSON array into [ReleaseEntry] objects.
+     */
+    internal fun parseReleasesJson(jsonText: String): List<ReleaseEntry>? {
         return try {
-            val obj = JSONObject(jsonText)
-            val rawTag = obj.optString("tag_name", "").trim()
-            if (rawTag.isEmpty()) return null
+            val array = JSONArray(jsonText)
+            val result = ArrayList<ReleaseEntry>(array.length())
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val tagName = obj.optString("tag_name", "").trim()
+                if (tagName.isEmpty()) continue
+                val notes = obj.optString("body", "").trim()
+                val htmlUrl = obj.optString("html_url", "").trim()
+                val isPrerelease = obj.optBoolean("prerelease", false)
 
-            val cleanVersion = rawTag.trimStart('v', 'V').trim()
-            if (cleanVersion.isEmpty()) return null
-
-            val notes = obj.optString("body", "").trim()
-            val htmlUrl = obj.optString("html_url", "").trim()
-
-            var preferredUrl: String? = null
-            var fallbackApkUrl: String? = null
-            val assets = obj.optJSONArray("assets")
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name", "").trim()
-                    val downloadUrl = asset.optString("browser_download_url", "").trim()
-                    if (downloadUrl.isEmpty()) continue
-                    if (VERSIONED_APK_REGEX.matches(name)) {
-                        preferredUrl = downloadUrl
-                        break
-                    } else if (fallbackApkUrl == null && name.endsWith(".apk", ignoreCase = true)) {
-                        fallbackApkUrl = downloadUrl
+                var preferredUrl: String? = null
+                var fallbackApkUrl: String? = null
+                val assets = ArrayList<ReleaseEntry.AssetEntry>()
+                val rawAssets = obj.optJSONArray("assets")
+                if (rawAssets != null) {
+                    for (j in 0 until rawAssets.length()) {
+                        val asset = rawAssets.optJSONObject(j) ?: continue
+                        val name = asset.optString("name", "").trim()
+                        val url = asset.optString("browser_download_url", "").trim()
+                        if (url.isEmpty()) continue
+                        assets.add(ReleaseEntry.AssetEntry(name, url))
+                        if (preferredUrl == null && VERSIONED_APK_REGEX.matches(name)) {
+                            preferredUrl = url
+                        } else if (fallbackApkUrl == null && name.endsWith(".apk", ignoreCase = true)) {
+                            fallbackApkUrl = url
+                        }
                     }
                 }
-            }
 
-            AppUpdateInfo(
-                versionName = cleanVersion,
-                tagName = rawTag,
-                releaseNotes = notes,
-                htmlUrl = htmlUrl,
-                apkDownloadUrl = preferredUrl ?: fallbackApkUrl,
-            )
+                result.add(
+                    ReleaseEntry(
+                        tagName = tagName,
+                        isPrerelease = isPrerelease,
+                        notes = notes,
+                        htmlUrl = htmlUrl,
+                        apkDownloadUrl = preferredUrl ?: fallbackApkUrl,
+                        assets = assets,
+                    )
+                )
+            }
+            result
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Parses a single release's JSON object into [AppUpdateInfo].
+     * Expected fields: tag_name (e.g. "v3"), assets array with .apk entries.
+     */
+    internal fun parseReleaseJson(jsonText: String): AppUpdateInfo? {
+        val obj = JSONObject(jsonText)
+        val tagName = obj.optString("tag_name", "").trim()
+        if (tagName.isEmpty()) return null
+        val assets = obj.optJSONArray("assets") ?: return null
+        val result = ArrayList<Pair<String, String>>()
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            val name = a.optString("name", "").trim()
+            val url = a.optString("browser_download_url", "").trim()
+            if (!url.isEmpty()) {
+                result.add(Pair(name, url))
+            }
+        }
+        val asset = result.firstOrNull { it.first.contains("kazhdyy-v") && it.first.endsWith(".apk", ignoreCase = true) }
+        if (asset == null) return null
+        // Extract version from tag_name like "v3" -> "3"
+        val versionName = tagName.replaceFirst("^v", "").replaceFirst("^V", "").trim()
+        return AppUpdateInfo(
+            versionName = versionName,
+            tagName = tagName,
+            releaseNotes = obj.optString("body", ""),
+            htmlUrl = obj.optString("html_url", ""),
+            apkDownloadUrl = asset.second
+        )
+    }
+
+    /**
+     * Finds an asset matching [TEST_APK_REGEX] (`kazhdyy-vXTEST.apk`) within a release's assets,
+     * preferring an exact TEST match before falling back to any `.apk`.
+     */
+    private fun findTestApkAsset(assets: List<ReleaseEntry.AssetEntry>): ReleaseEntry.AssetEntry? {
+        return assets.firstOrNull { TEST_APK_REGEX.matches(it.name) }
+            ?: assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
     }
 
     /**
@@ -171,6 +273,16 @@ object AppUpdateChecker {
             .substringBefore('+')
         if (sanitized.isEmpty()) return emptyList()
         return sanitized.split('.').mapNotNull { it.trim().toIntOrNull() }
+    }
+
+    /**
+     * Extracts the numeric TEST version from a tag like `v1TEST` / `V10test` / `1TEST`,
+     * or returns null if it isn't a Kazhdyy TEST prerelease tag.
+     */
+    private fun extractTestNumber(version: String): Int? {
+        val m = TEST_TAG_REGEX.matchEntire(version.trim())
+            ?: TEST_TAG_REGEX.matchEntire("v$version")
+        return m?.groupValues?.get(1)?.toIntOrNull()
     }
 
     private fun updatesDir(context: Context): File =
@@ -346,6 +458,31 @@ object AppUpdateChecker {
             }
         }
         return best
+    }
+
+    /**
+     * Finds the newest valid cached `kazhdyy-vXTEST.apk` file newer than [currentVersionName].
+     * Used by the About dialog to show "Ready to restart (vXTEST)" for test builds.
+     */
+    fun findCachedNewerTestApk(
+        context: Context,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+    ): Pair<String, File>? {
+        val dir = updatesDir(context)
+        if (!dir.exists()) return null
+        val currentNum = extractTestNumber(currentVersionName) ?: 0
+        var best: Pair<Int, File>? = null
+        dir.listFiles()?.forEach { file ->
+            if (!TEST_APK_REGEX.matches(file.name)) return@forEach
+            val num = extractTestNumber(file.name.removePrefix("kazhdyy-v").removeSuffix(".apk"))
+                ?: return@forEach
+            if (num <= currentNum) return@forEach
+            val validFile = getCachedUpdateApk(context, "v${num}TEST") ?: return@forEach
+            if (best == null || num > best!!.first) {
+                best = num to validFile
+            }
+        }
+        return best?.let { it.first.toString() to it.second }
     }
 
     /**

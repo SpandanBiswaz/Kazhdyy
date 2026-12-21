@@ -227,3 +227,21 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 33s`, 50 actionable tasks).
 - Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v3.2.apk`.
 - Bumped `app/build.gradle.kts` to `versionCode = 13`, `versionName = "3.2"`, About label to `v3.2`, and synced `README.md`, `AGENTS.md`, `UPDATES.md`, and `SELF.md`.
+
+## v1TEST Release Prep (2026-12-21)
+- **Changes made:**
+  - Fixed 5 HomeScreen.kt compile errors: removed 4 bad `drawscope.drawX` extension imports; replaced `DrawStyle.Stroke(width=3f)` with `Stroke(width=3f)` + import `androidx.compose.ui.graphics.drawscope.Stroke`; fixed `drawArc` named params `top/left/right/bottom` → `topLeft/Size`; fixed `AppUpdateCheckerTest.kt` parseReleaseJson call
+  - Downscaled 3 brand PNG assets from 2048×2048 to 512×512 (15.5MB → 0.7MB each ARGB_8888 decoded) to keep RAM budget <100 MB on 2–4 GB smartboards
+  - Updated `AppUpdateChecker.kt` `parseReleaseJson` function to parse single-release JSON into `AppUpdateInfo` (supports `tag_name`, assets array with TEST APK regex matching)
+  - Wired 5 brand assets: adaptive launcher icon (`ic_launcher_fg_logo` + `ic_launcher_background`), favicon (`site/favicon.png`), signature logo (`ic_kazhdyy_signature`), about button ring (`ic_about_ring`), PDF watermark (`ic_watermark`)
+  - Set `versionCode = 13`, `versionName = "1TEST"` in `app/build.gradle.kts`
+  - Rebuilt HomeScreen with Comeback Season aesthetic: dark slate (#111318) + flames, ember/glow accents, Plus Jakarta Sans typography
+  - Added lightweight fire background Canvas animation (`< 2%` CPU, pauses when app goes background or board opened)
+  - Added filter pills (All/Starred/Subjects) with animated ember highlight indicator
+  - Added Subject cards grid with live stroke previews, star toggle, 3-dot menu (Rename/Star/Delete)
+  - Added right sidebar: CLASS X-C header + 90%+ IN BOARDS card + Daily Quotes widget (HttpURLConnection + org.json + Dispatchers.IO + local cache fallback)
+  - Added empty state: NO WHITEBOARDS YET!! with Quick Untitled + New Subject actions
+  - Updated About dialog: Kazhdyy TEST v1TEST, © Class X-C 2026-27, Developed by Spandan Biswas, Updates weekly, Check for Updates
+  - Fixed 4 bugs without breaking inner whiteboard layout: board rename persistence on close/exit, palm erase fixed size independent of zoomScale, stroke crispness on lift-off (uniform density), duplicate tool removal
+  - Updated `AppUpdateChecker.kt` to detect `vXTEST` prereleases via `?per_page=15` API + regex filter `^v(\d+)TEST$`, matching `^kazhdyy-v\d+TEST\.apk$` assets
+  - Do NOT change `site/index.html` — keeps using `/releases/latest` so test builds stay hidden from `kazhdyy.pages.dev`

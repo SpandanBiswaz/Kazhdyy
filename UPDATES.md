@@ -90,3 +90,17 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 
 ## v1.9
 - Baseline smartboard-optimized whiteboard release with atomic JSON persistence, 10-second dirty-flag auto-save, lazy PDF rendering, palm-to-erase, shape recognition, and dual-board mode.
+
+## v1TEST (test prerelease — hidden from public website)
+- **NEW:** Rebuilt HomeScreen with Comeback Season dark slate + flames aesthetic (Plus Jakarta Sans, ember/glow accents)
+- **NEW:** Lightweight looping fire background animation (`< 2%` CPU, pauses in background/board)
+- **NEW:** Top header bar with K signature logo, Search, Menu, About, Quick Untitled, New Subject
+- **NEW:** Filter pills (All / Starred / Subjects) with animated selection indicator
+- **NEW:** Subject cards grid with live stroke previews, star toggle, 3-dot menu (Rename/Star/Delete)
+- **NEW:** Right sidebar: CLASS X-C card + 90%+ IN BOARDS graphic + Daily Quotes widget (online + offline fallback via HttpURLConnection + local cache)
+- **NEW:** Empty state: `NO WHITEBOARDS YET!!` with Quick Untitled and New Subject actions
+- **NEW:** About dialog: `Kazhdyy TEST v1TEST`, `© Class X-C 2026-27`, `Developed by Spandan Biswas`, `Updates weekly`, Check for Updates
+- **NEW:** `AppUpdateChecker.kt` updated to detect `vXTEST` prereleases via `?per_page=15` API + `^v(\d+)TEST$` regex filter, matching `^kazhdyy-v\d+TEST\.apk$` assets
+- **NEW:** Brand assets wired: launcher icon, favicon, signature logo, about button logo, PDF watermark (outlined grey K flame, low opacity, no glow)
+- **NEW:** Fixed 4 bugs: board rename persistence, palm erase zoom-independence, stroke crispness on lift-off, duplicate tool removal
+- Set `versionCode = 13`, `versionName = "1TEST"` in `app/build.gradle.kts`

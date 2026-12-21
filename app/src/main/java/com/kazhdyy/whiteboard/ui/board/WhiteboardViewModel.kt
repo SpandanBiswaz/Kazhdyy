@@ -1264,6 +1264,7 @@ class WhiteboardViewModel(
             annotationsByPdfPage = pdfAnnotations.toMap(),
         )
         val updatedDoc = doc.copy(
+            title = state.title,
             backgroundColorArgb = state.backgroundColorArgb,
             backgroundTemplate = state.backgroundTemplate,
             backgroundImagePath = state.backgroundImagePath,

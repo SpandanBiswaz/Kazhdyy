@@ -364,26 +364,20 @@ class WhiteboardCanvasView(context: Context) : View(context) {
     }
 
     private fun allocateStaticBitmap(w: Int, h: Int) {
-        // Guard against extreme 4K+ smartboard memory spikes by keeping pixel buffer <= ~8.3M pixels
-        val maxPixels = 2560 * 1440
-        val totalPixels = w.toLong() * h.toLong()
-        val targetScale = if (totalPixels > maxPixels) {
-            kotlin.math.sqrt(maxPixels.toDouble() / totalPixels.toDouble()).toFloat().coerceIn(0.4f, 1f)
-        } else {
-            1f
-        }
-        val bw = (w * targetScale).toInt().coerceAtLeast(1)
-        val bh = (h * targetScale).toInt().coerceAtLeast(1)
+        // Commit strokes at full screen resolution (1:1) so they stay crisp on smartboards
+        // after lift-off. Only downscale as a last-resort OOM fallback.
+        val bw = w.coerceAtLeast(1)
+        val bh = h.coerceAtLeast(1)
         if (staticInkBitmap?.width == bw && staticInkBitmap?.height == bh) return
 
         releaseStaticBitmap()
-        bitmapScale = targetScale
+        bitmapScale = 1f
         val bmp = try {
             Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
-            bitmapScale = targetScale * 0.5f
-            val fbW = (w * bitmapScale).toInt().coerceAtLeast(1)
-            val fbH = (h * bitmapScale).toInt().coerceAtLeast(1)
+            bitmapScale = 0.5f
+            val fbW = (w * 0.5f).toInt().coerceAtLeast(1)
+            val fbH = (h * 0.5f).toInt().coerceAtLeast(1)
             runCatching { Bitmap.createBitmap(fbW, fbH, Bitmap.Config.ARGB_8888) }.getOrNull()
         }
         if (bmp != null) {
@@ -1101,7 +1095,9 @@ class WhiteboardCanvasView(context: Context) : View(context) {
         if (isPalm) {
             mode = SessionMode.PALM_ERASE
             toolKind = StrokeToolKind.ERASER_PIXEL
-            palmRadius = computePalmRadiusPx(event, pointerIndex)
+            // Store the palm radius in WORLD units (screen px / zoomScale) so the on-screen
+            // eraser circle stays a fixed screen-relative size regardless of zoomScale.
+            palmRadius = computePalmRadiusPx(event, pointerIndex) / zoomScale.coerceAtLeast(0.25f)
             widthPx = palmRadius * 2f
         } else if (isHardwareEraser) {
             mode = SessionMode.PIXEL_ERASE
@@ -1312,7 +1308,9 @@ class WhiteboardCanvasView(context: Context) : View(context) {
         )
 
         if (session.mode == SessionMode.PALM_ERASE) {
-            val nextRadius = computePalmRadiusPx(event, pointerIndex)
+            // Keep the palm eraser at a fixed screen-relative size regardless of zoom:
+            // store radius in world units so screen size = world * zoomScale = constant.
+            val nextRadius = computePalmRadiusPx(event, pointerIndex) / zoomScale.coerceAtLeast(0.25f)
             session.palmRadiusPx = session.palmRadiusPx * 0.7f + nextRadius * 0.3f
             session.strokeWidthPx = session.palmRadiusPx * 2f
         }
