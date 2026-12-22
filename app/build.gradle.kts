@@ -20,8 +20,8 @@ android {
         applicationId = "com.kazhdyy.whiteboard"
         minSdk = 24
         targetSdk = 35
-        versionCode = 16
-        versionName = "3.5TEST"
+        versionCode = 17
+        versionName = "3.6TEST"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

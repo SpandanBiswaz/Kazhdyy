@@ -7,6 +7,7 @@ import com.kazhdyy.whiteboard.model.BoardPage
 import com.kazhdyy.whiteboard.model.BoardSummary
 import com.kazhdyy.whiteboard.model.BoardTextItem
 import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_BACKGROUND_ARGB
+import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_DOT_COLOR_HEX
 import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_TITLE
 import com.kazhdyy.whiteboard.model.PdfAttachment
 import com.kazhdyy.whiteboard.model.StrokeData
@@ -34,6 +35,7 @@ internal object BoardJsonCodec {
                     put("pageCount", summary.pageCount)
                     put("totalStrokeCount", summary.totalStrokeCount)
                     if (summary.isStarred) put("isStarred", true)
+                    put("dotColorHex", summary.dotColorHex.ifBlank { DEFAULT_BOARD_DOT_COLOR_HEX })
                     put("createdAtMillis", summary.createdAtMillis)
                     put("updatedAtMillis", summary.updatedAtMillis)
                 }
@@ -63,6 +65,8 @@ internal object BoardJsonCodec {
                     pageCount = item.optInt("pageCount", 1).coerceAtLeast(1),
                     totalStrokeCount = item.optInt("totalStrokeCount", 0).coerceAtLeast(0),
                     isStarred = item.optBoolean("isStarred", false),
+                    dotColorHex = item.optString("dotColorHex", "").trim()
+                        .ifBlank { DEFAULT_BOARD_DOT_COLOR_HEX },
                     createdAtMillis = item.optLong("createdAtMillis", 0L),
                     updatedAtMillis = item.optLong("updatedAtMillis", 0L),
                 )
@@ -80,6 +84,7 @@ internal object BoardJsonCodec {
             put("backgroundTemplate", document.backgroundTemplate.name)
             document.backgroundImagePath?.let { put("backgroundImagePath", it) }
             if (document.isStarred) put("isStarred", true)
+            put("dotColorHex", document.dotColorHex.ifBlank { DEFAULT_BOARD_DOT_COLOR_HEX })
             put("createdAtMillis", document.createdAtMillis)
             put("updatedAtMillis", document.updatedAtMillis)
         }
@@ -126,6 +131,8 @@ internal object BoardJsonCodec {
             .getOrDefault(BackgroundTemplate.NONE)
         val backgroundImagePath = root.optString("backgroundImagePath", "").ifBlank { null }
         val isStarred = root.optBoolean("isStarred", false)
+        val dotColorHex = root.optString("dotColorHex", "").trim()
+            .ifBlank { DEFAULT_BOARD_DOT_COLOR_HEX }
         val createdAtMillis = root.optLong("createdAtMillis", 0L)
         val updatedAtMillis = root.optLong("updatedAtMillis", createdAtMillis)
 
@@ -161,6 +168,7 @@ internal object BoardJsonCodec {
             backgroundTemplate = backgroundTemplate,
             backgroundImagePath = backgroundImagePath,
             isStarred = isStarred,
+            dotColorHex = dotColorHex,
             pages = pages,
             pdfAttachment = pdfAttachment,
             createdAtMillis = createdAtMillis,

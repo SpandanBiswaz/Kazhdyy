@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.kazhdyy.whiteboard.data.BoardRepository
 import com.kazhdyy.whiteboard.model.BoardSummary
+import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_DOT_COLOR_HEX
 import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_TITLE
 import com.kazhdyy.whiteboard.model.StrokeData
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -117,14 +118,28 @@ class HomeViewModel(
         }
     }
 
+    fun updateBoardDotColor(boardId: String, dotColorHex: String) {
+        viewModelScope.launch {
+            runCatching { repository.setBoardDotColor(boardId, dotColorHex) }
+                .onSuccess {
+                    val updatedList = repository.listBoards()
+                    _uiState.update { it.copy(boards = updatedList) }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Failed to update dot color") }
+                }
+        }
+    }
+
     fun createAndOpenBoard(
         customName: String?,
+        dotColorHex: String = DEFAULT_BOARD_DOT_COLOR_HEX,
         onBoardCreated: (String) -> Unit,
     ) {
         if (_uiState.value.isMutating) return
         viewModelScope.launch {
             _uiState.update { it.copy(isMutating = true, errorMessage = null) }
-            runCatching { repository.createBoard(rawTitle = customName) }
+            runCatching { repository.createBoard(rawTitle = customName, dotColorHex = dotColorHex) }
                 .onSuccess { created ->
                     val updatedList = repository.listBoards()
                     _uiState.update { it.copy(boards = updatedList, isMutating = false) }

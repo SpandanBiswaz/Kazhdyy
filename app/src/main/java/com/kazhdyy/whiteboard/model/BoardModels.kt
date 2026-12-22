@@ -2,6 +2,7 @@ package com.kazhdyy.whiteboard.model
 
 const val DEFAULT_BOARD_TITLE = "Untitled"
 const val DEFAULT_BOARD_BACKGROUND_ARGB = 0xFF282B30L
+const val DEFAULT_BOARD_DOT_COLOR_HEX = "#94A3B8"
 
 enum class StrokeToolKind {
     PEN_STANDARD,
@@ -26,6 +27,7 @@ data class BoardSummary(
     val pageCount: Int,
     val totalStrokeCount: Int = 0,
     val isStarred: Boolean = false,
+    val dotColorHex: String = DEFAULT_BOARD_DOT_COLOR_HEX,
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
 )
@@ -112,6 +114,7 @@ data class BoardDocument(
     val backgroundTemplate: BackgroundTemplate = BackgroundTemplate.NONE,
     val backgroundImagePath: String? = null,
     val isStarred: Boolean = false,
+    val dotColorHex: String = DEFAULT_BOARD_DOT_COLOR_HEX,
     val pages: List<BoardPage>,
     val pdfAttachment: PdfAttachment? = null,
     val createdAtMillis: Long,
@@ -126,6 +129,7 @@ data class BoardDocument(
             page.strokes.count { !it.isEraser } + page.secondaryStrokes.count { !it.isEraser }
         },
         isStarred = isStarred,
+        dotColorHex = dotColorHex.ifBlank { DEFAULT_BOARD_DOT_COLOR_HEX },
         createdAtMillis = createdAtMillis,
         updatedAtMillis = updatedAtMillis,
     )

@@ -4,6 +4,7 @@ import com.kazhdyy.whiteboard.model.BoardDocument
 import com.kazhdyy.whiteboard.model.BoardPage
 import com.kazhdyy.whiteboard.model.BoardSummary
 import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_BACKGROUND_ARGB
+import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_DOT_COLOR_HEX
 import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_TITLE
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -41,16 +42,23 @@ class BoardRepository(
     suspend fun createBoard(
         rawTitle: String? = null,
         backgroundColorArgb: Long = DEFAULT_BOARD_BACKGROUND_ARGB,
+        dotColorHex: String = DEFAULT_BOARD_DOT_COLOR_HEX,
     ): BoardDocument = withContext(ioDispatcher) {
         mutex.withLock {
             ensureStorageDir()
             val now = clock()
             val id = UUID.randomUUID().toString()
             val title = normalizeTitle(rawTitle)
+            val effectiveDotColor = if (rawTitle.isNullOrBlank()) {
+                DEFAULT_BOARD_DOT_COLOR_HEX
+            } else {
+                dotColorHex.trim().ifBlank { DEFAULT_BOARD_DOT_COLOR_HEX }
+            }
             val document = BoardDocument(
                 id = id,
                 title = title,
                 backgroundColorArgb = backgroundColorArgb,
+                dotColorHex = effectiveDotColor,
                 pages = listOf(BoardPage(id = UUID.randomUUID().toString())),
                 createdAtMillis = now,
                 updatedAtMillis = now,
@@ -143,6 +151,32 @@ class BoardRepository(
                     ?: return@withLock null
 
                 val updated = existing.copy(isStarred = starred)
+                AtomicFileStore.writeUtf8Atomically(
+                    file,
+                    BoardJsonCodec.encodeBoard(updated),
+                )
+
+                val summary = updated.toSummary()
+                val updatedList = loadAndReconcileIndexLocked()
+                    .filterNot { it.id == boardId }
+                    .toMutableList()
+                updatedList.add(0, summary)
+                writeIndexLocked(updatedList)
+                summary
+            }
+        }
+
+    suspend fun setBoardDotColor(boardId: String, dotColorHex: String): BoardSummary? =
+        withContext(ioDispatcher) {
+            mutex.withLock {
+                ensureStorageDir()
+                val file = boardFile(boardId)
+                val raw = AtomicFileStore.readUtf8OrNull(file) ?: return@withLock null
+                val existing = runCatching { BoardJsonCodec.decodeBoard(raw) }.getOrNull()
+                    ?: return@withLock null
+
+                val normalizedColor = dotColorHex.trim().ifBlank { DEFAULT_BOARD_DOT_COLOR_HEX }
+                val updated = existing.copy(dotColorHex = normalizedColor)
                 AtomicFileStore.writeUtf8Atomically(
                     file,
                     BoardJsonCodec.encodeBoard(updated),

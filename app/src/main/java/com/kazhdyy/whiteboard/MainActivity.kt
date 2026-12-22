@@ -59,10 +59,13 @@ class MainActivity : ComponentActivity() {
                         onDismissUpdate = {
                             updateDismissedForSession = true
                         },
-                        onCreateBoard = { customName ->
-                            homeViewModel.createAndOpenBoard(customName) { createdId ->
+                        onCreateBoard = { customName, dotColorHex ->
+                            homeViewModel.createAndOpenBoard(customName, dotColorHex) { createdId ->
                                 activeBoardId = createdId
                             }
+                        },
+                        onChangeDotColor = { boardId, dotColorHex ->
+                            homeViewModel.updateBoardDotColor(boardId, dotColorHex)
                         },
                         onOpenBoard = { boardId ->
                             activeBoardId = boardId

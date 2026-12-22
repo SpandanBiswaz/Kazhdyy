@@ -108,6 +108,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -136,6 +137,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kazhdyy.whiteboard.BuildConfig
 import com.kazhdyy.whiteboard.R
 import com.kazhdyy.whiteboard.model.BoardSummary
+import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_DOT_COLOR_HEX
 import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_TITLE
 import com.kazhdyy.whiteboard.model.StrokeData
 import com.kazhdyy.whiteboard.ui.board.StrokeMiniPreviewCanvas
@@ -178,13 +180,38 @@ private val CS_ON_EMBER = Color(0xFFFFFFFF)
 private val CS_CODE_BLUE = Color(0xFF93C5FD)
 private val CS_HEADING_WHITE = Color(0xFFF8FAFC)
 
-private val SUBJECT_DOT_COLORS = listOf(
-    Color(0xFF3B82F6), // Cobalt
-    Color(0xFF22D3EE), // Cyan
-    Color(0xFF22C55E), // Green
-    Color(0xFFA855F7), // Purple
-    Color(0xFFF97316), // Orange
-    Color(0xFFEC4899), // Pink
+private data class DotColorOption(
+    val name: String,
+    val hex: String,
+    val color: Color,
+)
+
+private val SUBJECT_DOT_PALETTE = listOf(
+    DotColorOption("Grey", "#94A3B8", Color(0xFF94A3B8)),
+    DotColorOption("Blue", "#3B82F6", Color(0xFF3B82F6)),
+    DotColorOption("Cyan", "#06B6D4", Color(0xFF06B6D4)),
+    DotColorOption("Emerald", "#10B981", Color(0xFF10B981)),
+    DotColorOption("Amber", "#F59E0B", Color(0xFFF59E0B)),
+    DotColorOption("Orange", "#FF5722", Color(0xFFFF5722)),
+    DotColorOption("Rose", "#F43F5E", Color(0xFFF43F5E)),
+    DotColorOption("Violet", "#8B5CF6", Color(0xFF8B5CF6)),
+)
+
+private fun parseDotColor(hex: String): Color {
+    val clean = hex.trim()
+    SUBJECT_DOT_PALETTE.firstOrNull { it.hex.equals(clean, ignoreCase = true) }?.let { return it.color }
+    return runCatching { Color(android.graphics.Color.parseColor(clean)) }
+        .getOrDefault(Color(0xFF94A3B8))
+}
+
+private fun textGlow(
+    color: Color = CS_EMBER,
+    alpha: Float = 0.45f,
+    blurRadius: Float = 10f,
+): Shadow = Shadow(
+    color = color.copy(alpha = alpha),
+    offset = Offset.Zero,
+    blurRadius = blurRadius,
 )
 
 private val OFFLINE_QUOTES = listOf(
@@ -371,10 +398,11 @@ fun HomeScreen(
     availableUpdate: AppUpdateInfo? = null,
     onAcceptUpdate: (AppUpdateInfo) -> Unit = {},
     onDismissUpdate: () -> Unit = {},
-    onCreateBoard: (customName: String?) -> Unit,
+    onCreateBoard: (customName: String?, dotColorHex: String) -> Unit,
     onOpenBoard: (boardId: String) -> Unit,
     onRenameBoard: (boardId: String, newTitle: String) -> Unit,
     onDeleteBoard: (boardId: String) -> Unit,
+    onChangeDotColor: (boardId: String, dotColorHex: String) -> Unit = { _, _ -> },
     onSearchQueryChange: (String) -> Unit = {},
     onFilterChange: (HomeBoardFilter) -> Unit = {},
     onToggleStarred: (boardId: String, currentlyStarred: Boolean) -> Unit = { _, _ -> },
@@ -388,6 +416,7 @@ fun HomeScreen(
     var showAboutDialog by remember { mutableStateOf(false) }
     var manualUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var renameTarget by remember { mutableStateOf<BoardSummary?>(null) }
+    var dotColorTarget by remember { mutableStateOf<BoardSummary?>(null) }
     var deleteTarget by remember { mutableStateOf<BoardSummary?>(null) }
     var widgetExpanded by remember { mutableStateOf(false) }
 
@@ -467,7 +496,7 @@ fun HomeScreen(
                             showAboutDialog = false
                             showCreateDialog = true
                         },
-                        onQuickUntitledClick = { onCreateBoard(null) },
+                        onQuickUntitledClick = { onCreateBoard(null, DEFAULT_BOARD_DOT_COLOR_HEX) },
                         onAboutClick = {
                             showCreateDialog = false
                             showAboutDialog = true
@@ -517,7 +546,7 @@ fun HomeScreen(
 
                             1 -> {
                                 ComebackEmptyState(
-                                    onQuickUntitledClick = { onCreateBoard(null) },
+                                    onQuickUntitledClick = { onCreateBoard(null, DEFAULT_BOARD_DOT_COLOR_HEX) },
                                     onNewSubjectClick = { showCreateDialog = true },
                                 )
                             }
@@ -575,6 +604,7 @@ fun HomeScreen(
                                             onOpen = { onOpenBoard(board.id) },
                                             onToggleStar = { onToggleStarred(board.id, board.isStarred) },
                                             onRename = { renameTarget = board },
+                                            onChangeDotColor = { dotColorTarget = board },
                                             onDelete = { deleteTarget = board },
                                         )
                                     }
@@ -656,9 +686,14 @@ fun HomeScreen(
         ) {
             CreateBoardCard(
                 onDismiss = { showCreateDialog = false },
-                onConfirm = { customName ->
+                onConfirm = { customName, dotColorHex ->
                     showCreateDialog = false
-                    onCreateBoard(customName)
+                    val resolvedDotColor = if (customName.isNullOrBlank()) {
+                        DEFAULT_BOARD_DOT_COLOR_HEX
+                    } else {
+                        dotColorHex
+                    }
+                    onCreateBoard(customName, resolvedDotColor)
                 },
             )
         }
@@ -718,6 +753,18 @@ fun HomeScreen(
                 onConfirm = { newTitle ->
                     renameTarget = null
                     onRenameBoard(target.id, newTitle)
+                },
+            )
+        }
+
+        dotColorTarget?.let { target ->
+            DotColorPickerDialog(
+                boardTitle = target.title,
+                currentHex = target.dotColorHex,
+                onDismiss = { dotColorTarget = null },
+                onSelect = { chosenHex ->
+                    dotColorTarget = null
+                    onChangeDotColor(target.id, chosenHex)
                 },
             )
         }
@@ -1335,6 +1382,11 @@ private fun ComebackFilterRow(
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = textColor,
+                            style = if (active) {
+                                TextStyle(shadow = textGlow(CS_EMBER, alpha = 0.65f, blurRadius = 10f))
+                            } else {
+                                TextStyle.Default
+                            },
                             maxLines = 1,
                             softWrap = false,
                         )
@@ -1368,6 +1420,7 @@ private fun SubjectBoardCard(
     onOpen: () -> Unit,
     onToggleStar: () -> Unit,
     onRename: () -> Unit,
+    onChangeDotColor: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1402,11 +1455,7 @@ private fun SubjectBoardCard(
         )
     }
 
-    val dotColor = if (board.title.equals(DEFAULT_BOARD_TITLE, ignoreCase = true)) {
-        Color(0xFF64748B)
-    } else {
-        SUBJECT_DOT_COLORS[abs(board.title.hashCode()) % SUBJECT_DOT_COLORS.size]
-    }
+    val dotColor = remember(board.dotColorHex) { parseDotColor(board.dotColorHex) }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1473,10 +1522,10 @@ private fun SubjectBoardCard(
                         .padding(10.dp),
                 ) {
                     val pageLabel = if (board.pageCount == 1) "1p" else "${board.pageCount}p"
-                    val badgeText = if (board.totalStrokeCount > 0) {
-                        "$pageLabel • ${board.totalStrokeCount} strokes"
-                    } else {
-                        pageLabel
+                    val badgeText = when {
+                        board.totalStrokeCount == 1 -> "$pageLabel • 1 stroke"
+                        board.totalStrokeCount > 1 -> "$pageLabel • ${board.totalStrokeCount} strokes"
+                        else -> pageLabel
                     }
                     Text(
                         text = badgeText,
@@ -1496,10 +1545,10 @@ private fun SubjectBoardCard(
                 bottomColor = CS_SURFACE.copy(alpha = 0.94f),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp),
+                    .height(12.dp),
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
 
             Row(
                 modifier = Modifier
@@ -1514,7 +1563,13 @@ private fun SubjectBoardCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(9.dp)
+                                .drawBehind {
+                                    drawCircle(
+                                        color = dotColor.copy(alpha = 0.42f),
+                                        radius = size.minDimension * 0.95f,
+                                    )
+                                }
                                 .clip(CircleShape)
                                 .background(dotColor),
                         )
@@ -1523,6 +1578,13 @@ private fun SubjectBoardCard(
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = CS_TEXT,
+                            style = TextStyle(
+                                shadow = textGlow(
+                                    color = dotColor,
+                                    alpha = 0.34f,
+                                    blurRadius = 8f,
+                                ),
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1591,6 +1653,27 @@ private fun SubjectBoardCard(
                             },
                         )
                         DropdownMenuItem(
+                            text = { Text("Dot Color", color = CS_TEXT) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .drawBehind {
+                                            drawCircle(
+                                                color = dotColor.copy(alpha = 0.40f),
+                                                radius = size.minDimension * 0.72f,
+                                            )
+                                        }
+                                        .clip(CircleShape)
+                                        .background(dotColor),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onChangeDotColor()
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Delete", color = Color(0xFFF87171)) },
                             leadingIcon = {
                                 Icon(
@@ -1624,14 +1707,13 @@ private fun TornPaperDivider(
 ) {
     val points = remember(seedKey) {
         val rng = Random(seedKey.hashCode().toLong() xor 0x5A3C91L)
-        val segments = 34
+        val segments = 32
         List(segments + 1) { idx ->
             val xNorm = idx.toFloat() / segments.toFloat()
             val yNorm = when {
                 idx == 0 || idx == segments -> 0.50f
-                idx % 3 == 0 -> 0.18f + rng.nextFloat() * 0.24f
-                idx % 2 == 0 -> 0.52f + rng.nextFloat() * 0.34f
-                else -> 0.30f + rng.nextFloat() * 0.42f
+                idx % 2 == 0 -> 0.14f + rng.nextFloat() * 0.20f // crisp upper peak
+                else -> 0.64f + rng.nextFloat() * 0.24f // crisp lower valley (~2–3.dp variance)
             }
             xNorm to yNorm
         }
@@ -1678,13 +1760,13 @@ private fun TornPaperDivider(
             path = tearPath,
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    CS_EMBER.copy(alpha = 0.42f),
-                    CS_AMBER.copy(alpha = 0.50f),
-                    Color.White.copy(alpha = 0.22f),
-                    CS_EMBER.copy(alpha = 0.38f),
+                    CS_EMBER.copy(alpha = 0.62f),
+                    CS_AMBER.copy(alpha = 0.72f),
+                    Color.White.copy(alpha = 0.36f),
+                    CS_EMBER.copy(alpha = 0.58f),
                 ),
             ),
-            style = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            style = Stroke(width = 1.05.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }
@@ -1763,6 +1845,9 @@ private fun CollapsibleBoardsWidget(
                         fontWeight = FontWeight.SemiBold,
                         color = CS_TEXT,
                         letterSpacing = 0.4.sp,
+                        style = TextStyle(
+                            shadow = textGlow(CS_AMBER, alpha = 0.52f, blurRadius = 10f),
+                        ),
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -1811,6 +1896,9 @@ private fun CollapsibleBoardsWidget(
                                 fontWeight = FontWeight.Bold,
                                 color = CS_TEXT,
                                 letterSpacing = 0.8.sp,
+                                style = TextStyle(
+                                    shadow = textGlow(CS_AMBER, alpha = 0.48f, blurRadius = 9f),
+                                ),
                             )
                             Text(
                                 text = "Comeback Season 2026-27",
@@ -1859,6 +1947,9 @@ private fun CollapsibleBoardsWidget(
                                     fontWeight = FontWeight.Bold,
                                     color = CS_EMBER_SOFT,
                                     letterSpacing = 0.5.sp,
+                                    style = TextStyle(
+                                        shadow = textGlow(CS_EMBER, alpha = 0.58f, blurRadius = 11f),
+                                    ),
                                 )
                                 Text(
                                     text = "GOAL",
@@ -1984,6 +2075,7 @@ private fun ComebackEmptyState(
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.4.sp,
+                        shadow = textGlow(CS_EMBER, alpha = 0.48f, blurRadius = 12f),
                     ),
                     color = CS_TEXT,
                     textAlign = TextAlign.Center,
@@ -2065,6 +2157,9 @@ private fun UpdateNotificationCard(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = CS_HEADING_WHITE,
+                        style = TextStyle(
+                            shadow = textGlow(CS_AMBER, alpha = 0.52f, blurRadius = 10f),
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -2330,7 +2425,9 @@ private fun AboutFloatingCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = if (isTestBuild) "Kazhdyy TEST" else "Kazhdyy",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        shadow = textGlow(CS_EMBER, alpha = 0.52f, blurRadius = 12f),
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = CS_TEXT,
                 )
@@ -2518,11 +2615,61 @@ private fun AboutFloatingCard(
 }
 
 @Composable
+private fun DotColorSwatchRow(
+    selectedHex: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (option in SUBJECT_DOT_PALETTE) {
+            val isSelected = selectedHex.equals(option.hex, ignoreCase = true)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(28.dp)
+                    .drawBehind {
+                        if (isSelected) {
+                            drawCircle(
+                                color = option.color.copy(alpha = 0.36f),
+                                radius = size.minDimension * 0.62f,
+                            )
+                            drawCircle(
+                                color = option.color,
+                                radius = size.minDimension * 0.50f,
+                                style = Stroke(width = 2.dp.toPx()),
+                            )
+                        }
+                    }
+                    .clip(CircleShape)
+                    .clickable { onSelect(option.hex) },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(if (isSelected) 16.dp else 18.dp)
+                        .clip(CircleShape)
+                        .background(option.color)
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = if (isSelected) 0.70f else 0.18f),
+                            shape = CircleShape,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CreateBoardCard(
     onDismiss: () -> Unit,
-    onConfirm: (customName: String?) -> Unit,
+    onConfirm: (customName: String?, dotColorHex: String) -> Unit,
 ) {
     var nameInput by remember { mutableStateOf("") }
+    var selectedDotHex by remember { mutableStateOf(DEFAULT_BOARD_DOT_COLOR_HEX) }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -2562,6 +2709,9 @@ private fun CreateBoardCard(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = CS_TEXT,
+                    style = TextStyle(
+                        shadow = textGlow(CS_EMBER, alpha = 0.44f, blurRadius = 9f),
+                    ),
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(
@@ -2606,9 +2756,29 @@ private fun CreateBoardCard(
                         cursorColor = CS_EMBER,
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onConfirm(nameInput) }),
+                    keyboardActions = KeyboardActions(onDone = {
+                        onConfirm(
+                            nameInput,
+                            if (nameInput.isBlank()) DEFAULT_BOARD_DOT_COLOR_HEX else selectedDotHex,
+                        )
+                    }),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (nameInput.isBlank()) {
+                            "Subject Dot Color (blank defaults to Grey)"
+                        } else {
+                            "Subject Dot Color"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CS_TEXT_MUTED,
+                    )
+                    DotColorSwatchRow(
+                        selectedHex = selectedDotHex,
+                        onSelect = { selectedDotHex = it },
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -2619,7 +2789,12 @@ private fun CreateBoardCard(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = { onConfirm(nameInput) },
+                        onClick = {
+                            onConfirm(
+                                nameInput,
+                                if (nameInput.isBlank()) DEFAULT_BOARD_DOT_COLOR_HEX else selectedDotHex,
+                            )
+                        },
                         shape = RoundedCornerShape(9.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = CS_EMBER,
@@ -2632,6 +2807,53 @@ private fun CreateBoardCard(
             }
         }
     }
+}
+
+@Composable
+private fun DotColorPickerDialog(
+    boardTitle: String,
+    currentHex: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CS_SURFACE,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.emberGlowBorder(
+            cornerRadius = 16.dp,
+            borderAlpha = 0.52f,
+            glowAlpha = 0.16f,
+        ),
+        titleContentColor = CS_TEXT,
+        textContentColor = CS_TEXT_SOFT,
+        title = {
+            Text(
+                text = "Dot Color",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    shadow = textGlow(CS_AMBER, alpha = 0.42f, blurRadius = 9f),
+                ),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Choose a dot color for \"$boardTitle\".",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CS_TEXT_SOFT,
+                )
+                DotColorSwatchRow(
+                    selectedHex = currentHex,
+                    onSelect = onSelect,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done", color = CS_AMBER, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    )
 }
 
 @Composable

@@ -91,6 +91,12 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 ## v1.9
 - Baseline smartboard-optimized whiteboard release with atomic JSON persistence, 10-second dirty-flag auto-save, lazy PDF rendering, palm-to-erase, shape recognition, and dual-board mode.
 
+## v3.6TEST (test prerelease — hidden from public website)
+- **Subtle Glowing Text Effects (`HomeScreen.kt`):** Added lightweight `TextStyle(shadow = Shadow(...))` ember/amber glows on headings, active filter pill text (`All` / `Starred` / `Subjects`), the `CLASS X-C • 90%+` pill & widget headings, `Kazhdyy TEST` in About, `New Update Found`, and `New Subject Whiteboard` — plus soft colored glows on each card's subject dot and title while keeping body text, timestamps, and release notes crisp.
+- **Persistent Subject Dot Color Picker (`BoardModels.kt`, `BoardJsonCodec.kt`, `HomeScreen.kt`):** Persisted `dotColorHex` in both `boards_index.json` and `board_<id>.json` (migrating existing/blank/`Untitled` boards cleanly to grey `#94A3B8`). Added 8 theme-friendly dot swatches (`Grey`, `Blue`, `Cyan`, `Emerald`, `Amber`, `Orange`, `Rose`, `Violet`) with a glowing active ring inside `+ New Subject`, automatic grey default for `Quick Untitled`/blank names, and a **`Dot Color`** picker inside each card's 3-dot menu.
+- **Card Badge & Torn-Paper Polish (`HomeScreen.kt`):** Fixed stroke pluralization (`1 stroke` vs `N strokes`, keeping `1p`) and sharpened `TornPaperDivider` tooth variance (`12.dp`, ~`2–3.dp` notches) with a brighter ember/amber hairline crest.
+- Bumped version to **`versionCode = 17`, `versionName = "3.6TEST"`**, APK **`kazhdyy-v3.6TEST.apk`**.
+
 ## v3.5TEST (test prerelease — hidden from public website)
 - **macOS-Style Right-Side Update Notification:** Replaced the centered modal `AlertDialog` with a non-blocking floating notification card anchored to the top-right (`#14171D` @ `96%` alpha, `340.dp` max width, `16.dp` corners, ember-glow border) that slides in smoothly with spring physics (`dampingRatio = 0.78f`). Appears on every launch until you tap **`Yes`** (in-app `PackageInstaller.Session` download + progress bar) or **`No`** (session-only dismissal).
 - **Clean Structured Release Notes (No Raw Markdown):** Added a zero-dependency `formatReleaseNotes` Compose formatter rendering `###`/`##` headings in bold `#F8FAFC`, `-`/`*` bullets as `• `, `**bold**` spans, and `` `code` `` highlights in `#93C5FD` monospace inside a scrollable container (`heightIn(max = 220.dp)`).

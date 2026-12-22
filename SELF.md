@@ -260,6 +260,20 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 
 ---
 
+## v3.6TEST Glowing Typography, Persistent Dot Color Picker & Torn-Paper Polish (2026-12-22)
+### Changes Made
+1. **Lightweight Glowing Text (`HomeScreen.kt`):** Added `textGlow(color, alpha, blurRadius)` returning a simple `Shadow` (no blur shaders/RenderEffect) applied selectively to headings (`NO WHITEBOARDS YET`, `Kazhdyy TEST`, `New Update Found`, `New Subject Whiteboard`, `CLASS X-C`, `90%+ IN BOARDS`), active filter pills, `CLASS X-C • 90%+` pill text, and each card's subject title + dot halo. Small body copy, timestamps, and release notes remain unblurred.
+2. **Persistent Subject Dot Color (`BoardModels.kt`, `BoardJsonCodec.kt`, `BoardRepository.kt`, `HomeViewModel.kt`, `MainActivity.kt`, `HomeScreen.kt`):** Added `DEFAULT_BOARD_DOT_COLOR_HEX = "#94A3B8"` and `dotColorHex: String` to `BoardSummary` and `BoardDocument`, serialized/deserialized in both `boards_index.json` and `board_<id>.json` with clean migration fallback to `#94A3B8`. Added `BoardRepository.setBoardDotColor(...)` (preserving `updatedAtMillis`), `HomeViewModel.updateBoardDotColor(...)`, `DotColorSwatchRow` inside `CreateBoardCard` (blank/`Quick Untitled` always resolves to grey `#94A3B8`), and `DotColor` menu item + `DotColorPickerDialog` on each card.
+3. **Polish from `v3.5TEST` (`HomeScreen.kt`):** Fixed `1 stroke` vs `N strokes` pluralization on card badges and sharpened `TornPaperDivider` (`12.dp` height, alternating upper peak/lower valley variance, brighter ember/amber crest stroke).
+4. **Invariants Preserved:** Did NOT touch inner whiteboard UI layout, `LazyPdfPageRenderer.kt` (`ARGB_8888`, `1080×1440`), `FloatingPdfWindow.kt`, `PdfInkOverlayView.kt`, empty-page cleanup on Back, public `README.md`, or `site/index.html`.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 24s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 4s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v3.6TEST.apk`.
+
+---
+
 ## v3.5TEST macOS Update Card, Ember Glows & Torn-Paper Dividers (2026-12-22)
 ### Changes Made
 1. **macOS-Style Non-Blocking Update Notification (`HomeScreen.kt`):** Replaced modal `UpdateAvailableDialog` (`AlertDialog`) with `UpdateNotificationCard` inside `AnimatedVisibility` (`Alignment.TopEnd`, `safeDrawingPadding().padding(16.dp)`, NO dim/blocking backdrop). Uses `slideInHorizontally(spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)) + fadeIn`, `#14171D` @ `96%` alpha, `340.dp` max width, `16.dp` radius, and `emberGlowBorder`. Keeps `Yes` (in-app `PackageInstaller.Session` + progress bar) and session-only `No`.
