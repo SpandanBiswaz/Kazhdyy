@@ -91,6 +91,13 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 ## v1.9
 - Baseline smartboard-optimized whiteboard release with atomic JSON persistence, 10-second dirty-flag auto-save, lazy PDF rendering, palm-to-erase, shape recognition, and dual-board mode.
 
+## v3TEST (test prerelease — hidden from public website)
+- **Cleaner Top Bar & Live Board Count Badge:** Removed the redundant 3-vertical-dots menu button from the Home Screen top bar and replaced the version pill beside the signature logo with a live board count badge (e.g., `7 boards` / `1 board`). The **`v3TEST`** label now lives strictly inside the About card.
+- **Google Drive–Style Slide-Down Cards for `About` & `+ New Subject`:** Both **About** and **New Subject** now open as animated `180ms` slide-down + fade floating cards with subtle ember border glow, dim click-to-dismiss backdrop, and close `×` buttons. About displays the cleaned signature logo, `Kazhdyy TEST`, `v3TEST`, `© Class X-C 2026-27`, `Developed by Spandan Biswas`, `Updates weekly`, cached `Ready to restart` banner (if present), and working `Check for Updates`.
+- **Live 31-Day December Quotes (`site/quotes.json`):** Added a 31-day December quote feed and switched `HomeScreen.kt` to fetch from `https://raw.githubusercontent.com/SpandanBiswaz/Kazhdyy/main/site/quotes.json` on `Dispatchers.IO`, matching `Calendar.DAY_OF_MONTH` with atomic local cache (`filesDir/daily_quote.json`) and offline fallback.
+- **Preserved All `v2TEST` Fixes:** Kept all sparkle-free brand drawables and mipmaps, low-opacity grey-line canvas watermark, pure-Canvas animated flame background, unclipped `All` / `Starred` / `Subjects` pills, full-width 16:10 grid, collapsible bottom-right `CLASS X-C • 90%+` widget, and prerelease-aware `AppUpdateChecker.kt`.
+- Bumped version to **`versionCode = 15`, `versionName = "3TEST"`**, APK **`kazhdyy-v3TEST.apk`**.
+
 ## v2TEST (test prerelease — hidden from public website)
 - **Cleaned All Brand Logos & Fixed Launcher Icons:** Removed Gemini sparkle watermarks cleanly from every logo asset (`logo of app`, `about icon`, `signature logo`, `special favicon`, `watermark`), removed dark backgrounds (including interior letter holes inside `a` and `d` on the signature logo), downscaled all drawables from 3–5 MB raw PNGs to crisp 38–124 KB assets to protect the `< 100 MB` RAM budget, updated `ic_launcher_background` (`#17181D`), replaced `ic_launcher_fg_logo.png` with the blazing flame-outlined `K`, and regenerated all 5 `mipmap-*` densities (`mdpi`–`xxxhdpi`) for `ic_launcher` and `ic_launcher_round`.
 - **Grey-Line Canvas Watermark:** Wired the cleaned transparent grey-line `ic_watermark.png` (no glow, low opacity) into both single-board and dual-board top-center watermarks.

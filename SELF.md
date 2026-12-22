@@ -258,6 +258,20 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 - `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 43s`, 50 actionable tasks).
 - Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v2TEST.apk`.
 
+---
+
+## v3TEST Top Bar Clean-Up, Slide-Down Cards & December Quotes JSON (2026-12-22)
+### Changes Made
+1. **Top Bar Clean-Up (`HomeScreen.kt`):** Removed `TopBarOverflowMenu` (3-dot button) and replaced `BrandLogoAndVersion()` with `BrandLogoAndBoardCount(boardCount)` so the top bar shows the live board count (`1 board` / `N boards`) beside the transparent `ic_kazhdyy_signature` logo. Kept `v3TEST` strictly inside `AboutFloatingCard`.
+2. **Slide-Down Floating Cards (`HomeScreen.kt`):** Replaced modal `AboutDialog` and `CreateBoardDialog` with `AnimatedVisibility` `180ms` slide-down + fade floating cards (`AboutFloatingCard` anchored `TopEnd`, `CreateBoardCard` anchored `TopCenter`) featuring `#FF5722` ember border glow, dim click-to-dismiss backdrop, and close `×` buttons. Preserved `UpToDateTestBuild` handling and cached APK restart detection inside `AboutFloatingCard`.
+3. **31-Day December Quotes (`site/quotes.json`, `HomeScreen.kt`):** Added `site/quotes.json` (`{ "month": "December", "quotes": [...] }`, 31 entries). Switched `fetchDailyQuote()` to `https://raw.githubusercontent.com/SpandanBiswaz/Kazhdyy/main/site/quotes.json` (plain JSON over `HttpURLConnection`, no Base64 overhead needed) matching `Calendar.DAY_OF_MONTH` with index fallback, atomic cache write (`daily_quote.json.tmp` → `daily_quote.json`), and offline fallback.
+4. **Invariants preserved:** Kept all `v2TEST` cleaned logos/mipmaps, `ic_watermark.png`, animated flame background, PDF zoom/0-offset ink, and empty-page cleanup untouched. Did NOT modify `README.md` or `site/index.html`.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 2m 41s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 17s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v3TEST.apk`.
+
   - Rebuilt HomeScreen with Comeback Season aesthetic: dark slate (#111318) + flames, ember/glow accents, Plus Jakarta Sans typography
   - Added lightweight fire background Canvas animation (`< 2%` CPU, pauses when app goes background or board opened)
   - Added filter pills (All/Starred/Subjects) with animated ember highlight indicator

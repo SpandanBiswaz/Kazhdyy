@@ -1,8 +1,8 @@
 package com.kazhdyy.whiteboard.ui.home
 
 import android.content.Context
-import android.util.Base64
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -55,7 +55,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
@@ -113,7 +112,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -130,12 +128,10 @@ import com.kazhdyy.whiteboard.update.UpdateCheckResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -283,12 +279,19 @@ fun HomeScreen(
                     // ── Top Bar ──
                     ComebackTopBar(
                         isWide = isWide,
+                        boardCount = uiState.boards.size,
                         searchQuery = uiState.searchQuery,
                         isMutating = uiState.isMutating,
                         onSearchQueryChange = onSearchQueryChange,
-                        onNewSubjectClick = { showCreateDialog = true },
+                        onNewSubjectClick = {
+                            showAboutDialog = false
+                            showCreateDialog = true
+                        },
                         onQuickUntitledClick = { onCreateBoard(null) },
-                        onAboutClick = { showAboutDialog = true },
+                        onAboutClick = {
+                            showCreateDialog = false
+                            showAboutDialog = true
+                        },
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -430,9 +433,33 @@ fun HomeScreen(
                 .padding(16.dp),
         )
 
-        // ── Dialogs ──
-        if (showCreateDialog) {
-            CreateBoardDialog(
+        // ── Slide-Down Floating Cards (Google Drive style) ──
+        AnimatedVisibility(
+            visible = showCreateDialog,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(140)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.50f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showCreateDialog = false },
+                    ),
+            )
+        }
+        AnimatedVisibility(
+            visible = showCreateDialog,
+            enter = slideInVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 2 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .safeDrawingPadding()
+                .padding(top = 18.dp, start = 16.dp, end = 16.dp),
+        ) {
+            CreateBoardCard(
                 onDismiss = { showCreateDialog = false },
                 onConfirm = { customName ->
                     showCreateDialog = false
@@ -441,8 +468,32 @@ fun HomeScreen(
             )
         }
 
-        if (showAboutDialog) {
-            AboutDialog(
+        AnimatedVisibility(
+            visible = showAboutDialog,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(140)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.50f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showAboutDialog = false },
+                    ),
+            )
+        }
+        AnimatedVisibility(
+            visible = showAboutDialog,
+            enter = slideInVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 2 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .safeDrawingPadding()
+                .padding(top = 18.dp, start = 16.dp, end = 16.dp),
+        ) {
+            AboutFloatingCard(
                 onDismiss = { showAboutDialog = false },
                 onUpdateFound = { found ->
                     showAboutDialog = false
@@ -701,6 +752,7 @@ private fun ComebackFlameBackground(modifier: Modifier = Modifier) {
 @Composable
 private fun ComebackTopBar(
     isWide: Boolean,
+    boardCount: Int,
     searchQuery: String,
     isMutating: Boolean,
     onSearchQueryChange: (String) -> Unit,
@@ -708,8 +760,6 @@ private fun ComebackTopBar(
     onQuickUntitledClick: () -> Unit,
     onAboutClick: () -> Unit,
 ) {
-    var overflowExpanded by remember { mutableStateOf(false) }
-
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = CS_SURFACE.copy(alpha = 0.90f),
@@ -724,7 +774,7 @@ private fun ComebackTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                BrandLogoAndVersion()
+                BrandLogoAndBoardCount(boardCount = boardCount)
 
                 // Center: properly padded search bar
                 SearchBarField(
@@ -740,13 +790,6 @@ private fun ComebackTopBar(
                 NewSubjectButton(enabled = !isMutating, onClick = onNewSubjectClick)
                 QuickUntitledButton(enabled = !isMutating, onClick = onQuickUntitledClick)
                 AboutRingButton(onClick = onAboutClick)
-                TopBarOverflowMenu(
-                    expanded = overflowExpanded,
-                    onExpandedChange = { overflowExpanded = it },
-                    onNewSubjectClick = onNewSubjectClick,
-                    onQuickUntitledClick = onQuickUntitledClick,
-                    onAboutClick = onAboutClick,
-                )
             }
         } else {
             // Compact portrait-phone fallback so nothing ever clips or overlaps.
@@ -760,16 +803,9 @@ private fun ComebackTopBar(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BrandLogoAndVersion()
+                    BrandLogoAndBoardCount(boardCount = boardCount)
                     Spacer(modifier = Modifier.weight(1f))
                     AboutRingButton(onClick = onAboutClick)
-                    TopBarOverflowMenu(
-                        expanded = overflowExpanded,
-                        onExpandedChange = { overflowExpanded = it },
-                        onNewSubjectClick = onNewSubjectClick,
-                        onQuickUntitledClick = onQuickUntitledClick,
-                        onAboutClick = onAboutClick,
-                    )
                 }
                 SearchBarField(
                     query = searchQuery,
@@ -797,7 +833,8 @@ private fun ComebackTopBar(
 }
 
 @Composable
-private fun BrandLogoAndVersion() {
+private fun BrandLogoAndBoardCount(boardCount: Int) {
+    val countLabel = if (boardCount == 1) "1 board" else "$boardCount boards"
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -811,18 +848,18 @@ private fun BrandLogoAndVersion() {
         )
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = CS_EMBER.copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.45f)),
+            color = CS_SURFACE_ELEVATED,
+            border = BorderStroke(1.dp, CS_BORDER_STRONG),
             modifier = Modifier.wrapContentWidth(),
         ) {
             Text(
-                text = displayVersionLabel(),
+                text = countLabel,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CS_AMBER,
+                fontWeight = FontWeight.Medium,
+                color = CS_TEXT_SOFT,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
             )
         }
     }
@@ -978,61 +1015,6 @@ private fun AboutRingButton(onClick: () -> Unit) {
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(30.dp),
         )
-    }
-}
-
-@Composable
-private fun TopBarOverflowMenu(
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onNewSubjectClick: () -> Unit,
-    onQuickUntitledClick: () -> Unit,
-    onAboutClick: () -> Unit,
-) {
-    Box {
-        IconButton(
-            onClick = { onExpandedChange(true) },
-            modifier = Modifier.size(36.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.MoreVert,
-                contentDescription = "Menu",
-                tint = CS_TEXT_SOFT,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
-            modifier = Modifier
-                .background(CS_SURFACE_ELEVATED)
-                .border(1.dp, CS_BORDER_STRONG, RoundedCornerShape(8.dp)),
-        ) {
-            DropdownMenuItem(
-                text = { Text("New Subject", color = CS_TEXT) },
-                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, tint = CS_EMBER) },
-                onClick = {
-                    onExpandedChange(false)
-                    onNewSubjectClick()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Quick Untitled", color = CS_TEXT) },
-                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = CS_TEXT_SOFT) },
-                onClick = {
-                    onExpandedChange(false)
-                    onQuickUntitledClick()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("About Kazhdyy", color = CS_TEXT) },
-                leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = CS_AMBER) },
-                onClick = {
-                    onExpandedChange(false)
-                    onAboutClick()
-                },
-            )
-        }
     }
 }
 
@@ -1808,7 +1790,7 @@ private fun UpdateAvailableDialog(
 }
 
 @Composable
-private fun AboutDialog(
+private fun AboutFloatingCard(
     onDismiss: () -> Unit,
     onUpdateFound: (AppUpdateInfo) -> Unit,
 ) {
@@ -1833,33 +1815,78 @@ private fun AboutDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = CS_SURFACE,
-            border = BorderStroke(1.dp, CS_BORDER_STRONG),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = CS_SURFACE.copy(alpha = 0.98f),
+        border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.52f)),
+        shadowElevation = 14.dp,
+        modifier = Modifier
+            .widthIn(min = 290.dp, max = 350.dp)
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Card header (Google Drive-style)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .background(CS_SURFACE_ELEVATED.copy(alpha = 0.92f))
+                    .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_about_ring),
-                    contentDescription = "Kazhdyy icon",
+                    contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(22.dp),
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "About",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CS_TEXT,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close About",
+                        tint = CS_TEXT_SOFT,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            HorizontalDivider(thickness = 1.dp, color = CS_BORDER)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_kazhdyy_signature),
+                    contentDescription = "Kazhdyy",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(34.dp),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = if (isTestBuild) "Kazhdyy TEST" else "Kazhdyy",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = CS_TEXT,
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = CS_EMBER.copy(alpha = 0.14f),
@@ -1874,7 +1901,7 @@ private fun AboutDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -1885,35 +1912,31 @@ private fun AboutDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
                             text = "© Class X-C 2026-27",
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = CS_TEXT,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = "Developed by Spandan Biswas",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = CS_TEXT_SOFT,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = if (isTestBuild) {
-                                "Prerelease test build • hidden from public site"
-                            } else {
-                                "Updates weekly"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Updates weekly",
+                            style = MaterialTheme.typography.labelSmall,
                             color = CS_TEXT_MUTED,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         readyCachedUpdate?.let { (cachedVer, cachedFile) ->
                             val cachedLabel = if (cachedVer.startsWith("v", ignoreCase = true)) cachedVer else "v$cachedVer"
@@ -2041,32 +2064,75 @@ private fun AboutDialog(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                TextButton(onClick = onDismiss) {
-                    Text("Close", color = CS_TEXT_SOFT)
-                }
             }
         }
     }
 }
 
 @Composable
-private fun CreateBoardDialog(
+private fun CreateBoardCard(
     onDismiss: () -> Unit,
     onConfirm: (customName: String?) -> Unit,
 ) {
     var nameInput by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CS_SURFACE,
-        titleContentColor = CS_TEXT,
-        textContentColor = CS_TEXT_SOFT,
-        title = { Text("New Subject Whiteboard") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = CS_SURFACE.copy(alpha = 0.98f),
+        border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.52f)),
+        shadowElevation = 14.dp,
+        modifier = Modifier
+            .widthIn(min = 300.dp, max = 420.dp)
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CS_SURFACE_ELEVATED.copy(alpha = 0.92f))
+                    .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = CS_EMBER,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = "New Subject Whiteboard",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CS_TEXT,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = CS_TEXT_SOFT,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            HorizontalDivider(thickness = 1.dp, color = CS_BORDER)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(
                     text = "Name this board (or leave blank for \"$DEFAULT_BOARD_TITLE\").",
                     style = MaterialTheme.typography.bodySmall,
@@ -2085,31 +2151,35 @@ private fun CreateBoardDialog(
                         unfocusedTextColor = CS_TEXT,
                         focusedContainerColor = CS_SURFACE_INSET,
                         unfocusedContainerColor = CS_SURFACE_INSET,
+                        cursorColor = CS_EMBER,
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { onConfirm(nameInput) }),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel", color = CS_TEXT_MUTED)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onConfirm(nameInput) },
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CS_EMBER,
+                            contentColor = CS_ON_EMBER,
+                        ),
+                    ) {
+                        Text("Create & Open", fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(nameInput) },
-                shape = RoundedCornerShape(9.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CS_EMBER,
-                    contentColor = CS_ON_EMBER,
-                ),
-            ) {
-                Text("Create & Open", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = CS_TEXT_MUTED)
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -2264,27 +2334,32 @@ private fun saveCachedQuote(context: Context, quote: DailyQuote) {
 private suspend fun fetchDailyQuote(): DailyQuote? = withContext(Dispatchers.IO) {
     var connection: HttpURLConnection? = null
     try {
-        connection = (URL("https://api.github.com/repos/SpandanBiswaz/Kazhdyy/contents/site/quotes.json")
+        connection = (URL("https://raw.githubusercontent.com/SpandanBiswaz/Kazhdyy/main/site/quotes.json")
             .openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 5_000
             readTimeout = 5_000
             useCaches = false
-            setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "Kazhdyy-Android/${BuildConfig.VERSION_NAME}")
         }
         if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        val obj = JSONObject(body)
-        val content = obj.optString("content", "")
-        if (content.isBlank()) return@withContext null
-        val decoded = Base64.decode(content, Base64.DEFAULT)
-        val json = String(decoded, StandardCharsets.UTF_8)
-        val arr = JSONArray(json)
+        val jsonText = connection.inputStream.bufferedReader().use { it.readText() }
+        val root = JSONObject(jsonText)
+        val arr = root.optJSONArray("quotes") ?: return@withContext null
         if (arr.length() == 0) return@withContext null
-        val item = arr.optJSONObject(dayIndex() % arr.length()) ?: return@withContext null
-        val text = item.optString("text", "").trim()
-        val author = item.optString("author", "Class X-C").trim().ifEmpty { "Class X-C" }
+
+        val todayDay = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
+        var matched: JSONObject? = null
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            if (item.optInt("day", -1) == todayDay) {
+                matched = item
+                break
+            }
+        }
+        val selected = matched ?: arr.optJSONObject(dayIndex() % arr.length()) ?: return@withContext null
+        val text = selected.optString("text", "").trim()
+        val author = selected.optString("author", "Class X-C").trim().ifEmpty { "Class X-C" }
         if (text.isEmpty()) return@withContext null
         DailyQuote(text = text, author = author)
     } catch (_: Exception) {
