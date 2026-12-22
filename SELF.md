@@ -235,6 +235,29 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
   - Updated `AppUpdateChecker.kt` `parseReleaseJson` function to parse single-release JSON into `AppUpdateInfo` (supports `tag_name`, assets array with TEST APK regex matching)
   - Wired 5 brand assets: adaptive launcher icon (`ic_launcher_fg_logo` + `ic_launcher_background`), favicon (`site/favicon.png`), signature logo (`ic_kazhdyy_signature`), about button ring (`ic_about_ring`), PDF watermark (`ic_watermark`)
   - Set `versionCode = 13`, `versionName = "1TEST"` in `app/build.gradle.kts`
+
+---
+
+## v2TEST Icon Cleanup, HomeScreen Rebuild & Prerelease Update Logic (2026-12-22)
+### Root Causes Caught & Fixed
+1. **Huge watermarked raw brand assets & old launcher icons:**
+   - `ic_about_ring.png` (4.26 MB), `ic_kazhdyy_signature.png` (3.29 MB), `ic_watermark.png` (4.99 MB), and `site/favicon.png` (4.01 MB) had been copied uncropped/unresized directly from `assets/logos/` with the Gemini sparkle intact in the bottom-right corner (`x[1888..1983], y[1888..1983]` on 2048²; `x[2528..2623], y[1352..1447]` on 2688×1512). Meanwhile `ic_launcher_fg_logo.png` (7 KB) and all `mipmap-*/ic_launcher*.png` were still the old black `K` on beige `#F4F5F0`.
+   - **Fix:** Cleaned every sparkle via Python/PIL/NumPy, edge-matched the dark gradient on `logo of app`, knocked out the dark background everywhere on `signature logo` (including interior holes of `a` and `d`), cropped tightly, downscaled all drawables to crisp 38–124 KB PNGs, set `ic_launcher_background` to `#17181D`, built a seamless opaque 432×432 `ic_launcher_fg_logo.png` (centered 324×324 safe zone), and regenerated all 5 `mipmap-*` densities (`mdpi`–`xxxhdpi`) for `ic_launcher` and `ic_launcher_round`. Also updated `WhiteboardCanvasView.kt` and `WhiteboardScreen.kt` top-center watermark from solid `ic_kazhdyy_k_glyph` to outlined grey-line `ic_watermark` (low opacity, no glow).
+2. **`HomeScreen.kt` layout overhaul + pure-Canvas flame background:**
+   - Scrapped the cramped `v1TEST` layout and fixed right sidebar. Rebuilt with `#0E1117`/`#141821` surfaces, single non-overlapping top bar (with portrait-phone compact fallback), `All` / `Starred` / `Subjects` pills (`wrapContentWidth`, `maxLines = 1, softWrap = false`, `16.dp` horizontal padding), full-width responsive 16:10 grid, and a floating Google Drive–style collapsible bottom-right `CLASS X-C • 90%+` + Daily Quote card (`180ms` slide+fade transition).
+   - Replaced `java.util.Base64.getDecoder()` (API 26+ & fails on GitHub `\n`-wrapped base64) with `android.util.Base64.decode(content, Base64.DEFAULT)` so quote fetch works cleanly on `minSdk 24`.
+   - Added `ComebackFlameBackground` pure-Canvas animation (`withFrameNanos`, pre-allocated `Path` + 30 `EmberParticle`s, paused via `LifecycleEventObserver` on `ON_PAUSE`/`ON_STOP` and composition disposal).
+3. **`AboutDialog` & `AppUpdateChecker.kt` test-build handling:**
+   - Hardcoded `"v1TEST"` replaced with dynamic `displayVersionLabel()` (`BuildConfig.VERSION_NAME`).
+   - Added `isTestBuild(...)`, `evaluateTestReleaseUpdate(...)`, and `UpdateCheckResult.UpToDateTestBuild(currentVersionName, latestPublicTag)` so prerelease test builds never falsely show *"You're on the latest version (v2TEST)"* and also fixed `versionName = "${num}TEST"` (preventing `"vv2TEST"` double prefix).
+   - Added unit tests in `AppUpdateCheckerTest.kt` for `isTestBuild`, `extractTestNumber`, and `evaluateTestReleaseUpdate`.
+4. **Invariants preserved:** Did NOT touch `LazyPdfPageRenderer.kt` (`ARGB_8888`, `1080×1440`), `FloatingPdfWindow.kt`, `PdfInkOverlayView.kt`, or empty-page cleanup on Back. Did NOT modify `README.md` or `site/index.html`.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 47s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 43s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v2TEST.apk`.
+
   - Rebuilt HomeScreen with Comeback Season aesthetic: dark slate (#111318) + flames, ember/glow accents, Plus Jakarta Sans typography
   - Added lightweight fire background Canvas animation (`< 2%` CPU, pauses when app goes background or board opened)
   - Added filter pills (All/Starred/Subjects) with animated ember highlight indicator

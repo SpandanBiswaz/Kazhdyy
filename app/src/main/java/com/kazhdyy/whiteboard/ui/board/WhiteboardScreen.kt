@@ -1857,17 +1857,17 @@ private fun TopCenterDualWatermark(
     backgroundColorArgb: Long,
     modifier: Modifier = Modifier,
 ) {
-    val logo = ImageBitmap.imageResource(id = R.drawable.ic_kazhdyy_k_glyph)
+    val logo = ImageBitmap.imageResource(id = R.drawable.ic_watermark)
     val bgColor = Color(backgroundColorArgb)
     val lum = bgColor.red * 0.299f + bgColor.green * 0.587f + bgColor.blue * 0.114f
-    val tintColor = if (lum < 0.5f) Color.White else Color(0xFF121212)
+    val tintColor = if (lum < 0.5f) Color(0xFFB9C0CC) else Color(0xFF5A606C)
 
-    Canvas(modifier = modifier.size(36.dp)) {
+    Canvas(modifier = modifier.size(40.dp)) {
         drawImage(
             image = logo,
             dstOffset = IntOffset.Zero,
             dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-            alpha = 0.055f,
+            alpha = 0.125f,
             colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tintColor),
         )
     }

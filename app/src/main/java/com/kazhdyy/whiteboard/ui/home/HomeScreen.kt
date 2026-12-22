@@ -1,11 +1,18 @@
 package com.kazhdyy.whiteboard.ui.home
 
+import android.content.Context
+import android.util.Base64
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -13,43 +20,46 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
@@ -58,6 +68,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -74,28 +85,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.DrawStyle
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -106,6 +114,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kazhdyy.whiteboard.BuildConfig
 import com.kazhdyy.whiteboard.R
 import com.kazhdyy.whiteboard.model.BoardSummary
@@ -116,56 +127,68 @@ import com.kazhdyy.whiteboard.ui.theme.KazhdyyTokens
 import com.kazhdyy.whiteboard.update.AppUpdateChecker
 import com.kazhdyy.whiteboard.update.AppUpdateInfo
 import com.kazhdyy.whiteboard.update.UpdateCheckResult
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.Random
+import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.exp
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 
-// ── Comeback Season palette ──
-private val CS_BASE = Color(0xFF111318)        // dark slate base
-private val CS_PANEL = Color(0xFF161922)       // raised panel
-private val CS_BORDER = Color.White.copy(alpha = 0.08f) // crisp thin translucent border
-private val CS_BORDER_BRIGHT = Color.White.copy(alpha = 0.16f)
-private val CS_EMBER = Color(0xFFF59E0B)       // warm ember glow accent
-private val CS_EMBER_DIM = Color(0xFF9C4A0A)
-private val CS_FLAME_CORE = Color(0xFFFFFAEA)
-private val CS_FLAME_OUTER = Color(0xFFFF6B00).copy(alpha = 0.35f)
-private val CS_TEXT = Color(0xFFF4F4F5)
-private val CS_TEXT_SOFT = Color(0xFFC9D1DE)
-private val CS_TEXT_MUTED = Color(0xFF8A93A5)
-private val CS_ON_ACCENT = Color(0xFF0B0D11)
+// ── Comeback Season Palette ──────────────────────────────────────────────────
+private val CS_BASE = Color(0xFF0E1117)
+private val CS_SURFACE = Color(0xFF141821)
+private val CS_SURFACE_ELEVATED = Color(0xFF191F2B)
+private val CS_SURFACE_INSET = Color(0xFF0B0E14)
+private val CS_BORDER = Color.White.copy(alpha = 0.08f)
+private val CS_BORDER_STRONG = Color.White.copy(alpha = 0.14f)
+private val CS_EMBER = Color(0xFFFF5722)
+private val CS_AMBER = Color(0xFFF59E0B)
+private val CS_EMBER_SOFT = Color(0xFFFF8A50)
+private val CS_TEXT = Color(0xFFF4F6FA)
+private val CS_TEXT_SOFT = Color(0xFFC4CCD9)
+private val CS_TEXT_MUTED = Color(0xFF838FA3)
+private val CS_ON_EMBER = Color(0xFFFFFFFF)
 
-private val OFFLINE_QUOTES = listOf(
-    Pair("Every board begins with a single stroke.", "Class X-C"),
-    Pair("Write loud. Erase bold. Learn louder.", "Kazhdyy"),
-    Pair("A clean page is a quiet mind waiting to speak.", "Spandan Biswas"),
-    Pair("Flames of thought, ink of truth.", "Class 2026-27"),
-    Pair("One subject, one canvas, infinite possibilities.", "Kazhdyy TEST"),
+private val SUBJECT_DOT_COLORS = listOf(
+    Color(0xFF3B82F6), // Cobalt
+    Color(0xFF22D3EE), // Cyan
+    Color(0xFF22C55E), // Green
+    Color(0xFFA855F7), // Purple
+    Color(0xFFF97316), // Orange
+    Color(0xFFEC4899), // Pink
 )
 
+private val OFFLINE_QUOTES = listOf(
+    "Every board begins with a single bold stroke." to "Class X-C",
+    "Consistency beats intensity when preparing for boards." to "Kazhdyy",
+    "Write clearly. Understand deeply. Revise daily." to "Class X-C 2026-27",
+    "Discipline is turning today's effort into tomorrow's rank." to "Spandan Biswas",
+    "One concept mastered today is one less worry in March." to "Kazhdyy",
+)
+
+private fun displayVersionLabel(): String = "v${BuildConfig.VERSION_NAME.substringBefore('-')}"
+
 /**
- * Comeback Season Home Screen — dark slate + flames aesthetic.
+ * Kazhdyy Home Screen — Comeback Season edition.
  *
- * Kept API-compatible with [MainActivity]'s call site so the board navigation,
- * update flow, rename/delete/search/filter all keep working.
+ * Features:
+ * - Real-time looping flame & ember Canvas background (zero static bitmap, lifecycle-paused).
+ * - Single clean non-overlapping top bar (logo + version pill, search bar, actions, About, menu).
+ * - Full-width unclipped filter pills row (`All`, `Starred`, `Subjects`) + board count label.
+ * - Full-width responsive subject cards grid (no right sidebar).
+ * - Floating Google Drive–style collapsible bottom-right `CLASS X-C • 90%+` + Daily Quote widget.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
@@ -184,15 +207,17 @@ fun HomeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val lifecycleOwner = LocalLifecycleOwner.current
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var manualUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var renameTarget by remember { mutableStateOf<BoardSummary?>(null) }
     var deleteTarget by remember { mutableStateOf<BoardSummary?>(null) }
+    var widgetExpanded by remember { mutableStateOf(false) }
+
     var quote by remember { mutableStateOf<DailyQuote?>(null) }
-    var quoteError by remember { mutableStateOf<String?>(null) }
+    var quoteStatus by remember { mutableStateOf<String?>(null) }
+    var isFetchingQuote by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.errorMessage) {
         val message = uiState.errorMessage
@@ -202,32 +227,40 @@ fun HomeScreen(
         }
     }
 
-    // Load the daily quote once when home is visible.
     LaunchedEffect(Unit) {
-        scope.launch {
-            val cached = loadCachedQuote(context)
-            if (cached != null) {
-                quote = cached
-            }
-            val fetched = fetchDailyQuote(context)
-            if (fetched != null) {
-                quote = fetched
-                saveCachedQuote(context, fetched)
-            } else if (cached == null) {
-                quote = OFFLINE_QUOTES[dayIndex() % OFFLINE_QUOTES.size]
-                    .let { DailyQuote(it.first, it.second, offline = true) }
-                quoteError = "Offline — showing saved wisdom."
-            }
+        val cached = withContext(Dispatchers.IO) { loadCachedQuote(context) }
+        if (cached != null) {
+            quote = cached
+        }
+        isFetchingQuote = true
+        val fetched = fetchDailyQuote()
+        isFetchingQuote = false
+        if (fetched != null) {
+            quote = fetched
+            quoteStatus = null
+            withContext(Dispatchers.IO) { saveCachedQuote(context, fetched) }
+        } else if (cached == null) {
+            val fallback = OFFLINE_QUOTES[dayIndex() % OFFLINE_QUOTES.size]
+            quote = DailyQuote(text = fallback.first, author = fallback.second, offline = true)
+            quoteStatus = "Offline quote"
         }
     }
 
     val visibleBoards = uiState.visibleBoards
+    val boardCountLabel = when {
+        uiState.activeFilter == HomeBoardFilter.ALL && uiState.searchQuery.isBlank() -> {
+            if (uiState.boards.size == 1) "1 board" else "${uiState.boards.size} boards"
+        }
+        else -> {
+            val total = uiState.boards.size
+            val shown = visibleBoards.size
+            if (total == 1) "$shown of 1 board" else "$shown of $total boards"
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // ── Fire background animation (pauses when home leaves composition) ──
-        ComebackFireBackground(
-            modifier = Modifier.fillMaxSize(),
-        )
+        // Real-time procedural flame & ember Canvas background (zero static images).
+        ComebackFlameBackground(modifier = Modifier.fillMaxSize())
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -239,34 +272,37 @@ fun HomeScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                val showSidebar = maxWidth >= 760.dp
+                val isWide = maxWidth >= 700.dp
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .padding(horizontal = if (isWide) 24.dp else 14.dp)
+                        .padding(top = 14.dp),
                 ) {
-                    // ── Header bar ──
-                    ComebackHeaderBar(
-                        boardCount = uiState.boards.size,
+                    // ── Top Bar ──
+                    ComebackTopBar(
+                        isWide = isWide,
                         searchQuery = uiState.searchQuery,
                         isMutating = uiState.isMutating,
                         onSearchQueryChange = onSearchQueryChange,
-                        onAboutClick = { showAboutDialog = true },
+                        onNewSubjectClick = { showCreateDialog = true },
                         onQuickUntitledClick = { onCreateBoard(null) },
-                        onNewNamedClick = { showCreateDialog = true },
+                        onAboutClick = { showAboutDialog = true },
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // ── Filter pills ──
-                    ComebackFilterTabs(
+                    // ── Filter Pills Row (full-width, never clipped) ──
+                    ComebackFilterRow(
                         activeFilter = uiState.activeFilter,
+                        boardCountLabel = boardCountLabel,
                         onFilterSelected = onFilterChange,
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    // ── Full-Width Responsive Subject Cards Grid ──
                     val viewPhase = when {
                         uiState.isLoading -> 0
                         uiState.boards.isEmpty() -> 1
@@ -274,121 +310,91 @@ fun HomeScreen(
                         else -> 3
                     }
 
-                    Row(
+                    AnimatedContent(
+                        targetState = viewPhase,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "homeContentState",
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        // ── Main content (cards / empty) ──
-                        Column(
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            AnimatedContent(
-                                targetState = viewPhase,
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                label = "hubState",
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { phase ->
-                                when (phase) {
-                                    0 -> {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(300.dp)
-                                                .padding(top = 40.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            CircularProgressIndicator(
-                                                color = CS_EMBER,
-                                                strokeWidth = 2.dp,
-                                                modifier = Modifier.size(30.dp),
-                                            )
-                                        }
-                                    }
+                    ) { phase ->
+                        when (phase) {
+                            0 -> {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = CS_EMBER,
+                                        strokeWidth = 2.5.dp,
+                                        modifier = Modifier.size(32.dp),
+                                    )
+                                }
+                            }
 
-                                    1 -> {
-                                        ComebackEmptyState(
-                                            onQuickUntitledClick = { onCreateBoard(null) },
-                                            onNamedCreateClick = { showCreateDialog = true },
+                            1 -> {
+                                ComebackEmptyState(
+                                    onQuickUntitledClick = { onCreateBoard(null) },
+                                    onNewSubjectClick = { showCreateDialog = true },
+                                )
+                            }
+
+                            2 -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(bottom = 64.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                uiState.searchQuery.isNotBlank() ->
+                                                    "No boards match \"${uiState.searchQuery.trim()}\""
+                                                uiState.activeFilter == HomeBoardFilter.STARRED ->
+                                                    "No starred boards yet"
+                                                else ->
+                                                    "No named subject boards yet"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = CS_TEXT_SOFT,
+                                            textAlign = TextAlign.Center,
                                         )
-                                    }
-
-                                    2 -> {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(300.dp)
-                                                .padding(top = 40.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = if (uiState.activeFilter == HomeBoardFilter.STARRED) {
-                                                    "No starred subjects yet"
-                                                } else {
-                                                    "No matching subjects found"
-                                                },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = CS_TEXT_MUTED,
-                                                textAlign = TextAlign.Center,
-                                            )
-                                        }
-                                    }
-
-                                    else -> {
-                                        LazyVerticalGrid(
-                                            columns = GridCells.Adaptive(minSize = 250.dp),
-                                            contentPadding = PaddingValues(bottom = 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            items(
-                                                items = visibleBoards,
-                                                key = { it.id },
-                                            ) { board ->
-                                                ComebackSubjectBoardCard(
-                                                    board = board,
-                                                    previewStrokes = uiState.previewStrokesByBoardId[board.id].orEmpty(),
-                                                    onOpen = { onOpenBoard(board.id) },
-                                                    onToggleStar = { onToggleStarred(board.id, board.isStarred) },
-                                                    onRename = { renameTarget = board },
-                                                    onDelete = { deleteTarget = board },
-                                                )
-                                            }
-                                        }
+                                        Text(
+                                            text = "Try another filter or create a new subject board.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CS_TEXT_MUTED,
+                                            textAlign = TextAlign.Center,
+                                        )
                                     }
                                 }
                             }
-                        }
 
-                        // ── Right sidebar ──
-                        if (showSidebar) {
-                            Column(
-                                modifier = Modifier
-                                    .width(320.dp)
-                                    .fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                ComebackSidebarHeader()
-                                Spacer(modifier = Modifier.height(8.dp))
-                                ComebackDailyQuoteWidget(
-                                    quote = quote,
-                                    quoteError = quoteError,
-                                    onRetry = {
-                                        scope.launch {
-                                            val fetched = fetchDailyQuote(context)
-                                            if (fetched != null) {
-                                                quote = fetched
-                                                quoteError = null
-                                                saveCachedQuote(context, fetched)
-                                            } else {
-                                                quoteError = "Couldn't fetch quote — check your connection."
-                                            }
-                                        }
-                                    },
-                                )
+                            else -> {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(minSize = if (isWide) 248.dp else 160.dp),
+                                    contentPadding = PaddingValues(top = 2.dp, bottom = 84.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    items(
+                                        items = visibleBoards,
+                                        key = { it.id },
+                                    ) { board ->
+                                        SubjectBoardCard(
+                                            board = board,
+                                            previewStrokes = uiState.previewStrokesByBoardId[board.id].orEmpty(),
+                                            onOpen = { onOpenBoard(board.id) },
+                                            onToggleStar = { onToggleStarred(board.id, board.isStarred) },
+                                            onRename = { renameTarget = board },
+                                            onDelete = { deleteTarget = board },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -396,6 +402,35 @@ fun HomeScreen(
             }
         }
 
+        // ── Floating Bottom-Right Collapsible Widget (Google Drive style) ──
+        CollapsibleBoardsWidget(
+            expanded = widgetExpanded,
+            quote = quote,
+            quoteStatus = quoteStatus,
+            isFetching = isFetchingQuote,
+            onToggleExpanded = { widgetExpanded = !widgetExpanded },
+            onRefreshQuote = {
+                if (isFetchingQuote) return@CollapsibleBoardsWidget
+                scope.launch {
+                    isFetchingQuote = true
+                    quoteStatus = null
+                    val fetched = fetchDailyQuote()
+                    isFetchingQuote = false
+                    if (fetched != null) {
+                        quote = fetched
+                        withContext(Dispatchers.IO) { saveCachedQuote(context, fetched) }
+                    } else {
+                        quoteStatus = "Couldn't refresh — offline"
+                    }
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .safeDrawingPadding()
+                .padding(16.dp),
+        )
+
+        // ── Dialogs ──
         if (showCreateDialog) {
             CreateBoardDialog(
                 onDismiss = { showCreateDialog = false },
@@ -456,320 +491,304 @@ fun HomeScreen(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// FIRE BACKGROUND — lightweight looping ember/flame ambient loop
+// ANIMATED FLAME & EMBER BACKGROUND (pure Canvas, zero bitmap, lifecycle-aware)
 // ════════════════════════════════════════════════════════════════════════════
 
-private data class Ember(
-    var x: Float,
-    var y: Float,
-    var size: Float,
-    var life: Float,      // 0 -> 1 -> 0
-    var speed: Float,
-    var flicker: Float,
-    var hueShift: Float,
+private class EmberParticle(
+    var xNorm: Float,
+    var yNorm: Float,
+    var radiusDp: Float,
+    var speedNormPerSec: Float,
+    var swayAmp: Float,
+    var swayFreq: Float,
+    var phase: Float,
+    var hueMix: Float,
 )
 
 @Composable
-private fun ComebackFireBackground(modifier: Modifier = Modifier) {
-    val embers = remember { mutableListOf<Ember>() }
-    if (embers.isEmpty()) {
-        val r = java.util.Random(42)
-        val list = List(22) {
-            Ember(
-                x = r.nextFloat(),
-                y = r.nextFloat(),
-                size = 4f + r.nextFloat() * 10f,
-                life = r.nextFloat(),
-                speed = 0.5f + r.nextFloat() * 1.5f,
-                flicker = r.nextFloat(),
-                hueShift = r.nextFloat(),
-            )
-        }
-        embers.addAll(list)
+private fun ComebackFlameBackground(modifier: Modifier = Modifier) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isRunning by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
 
-    var time by remember { mutableStateOf(0f) }
-
-    LaunchedEffect(Unit) {
-        var start = System.nanoTime()
-        while (true) {
-            val now = System.nanoTime()
-            val dt = (now - start) / 1_000_000_000f
-            start = now
-            time += dt
-            for (e in embers) {
-                e.y -= e.speed * dt * 18f
-                e.flicker += dt * 6f
-                if (e.y < -0.15f) {
-                    e.y = 1.15f
-                    e.x = (e.x + 0.3f + (java.lang.Math.sin((time * e.hueShift).toDouble()) * 0.2).toFloat()).coerceIn(0f, 1f)
-                    e.life = 0f
-                }
-                e.life = (e.life + dt * 0.9f).coerceIn(0f, 1f)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            isRunning = when (event) {
+                Lifecycle.Event.ON_RESUME -> true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> false
+                else -> isRunning
             }
-            // ~15 fps — low CPU on smartboards
-            delay(66L)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val embers = remember {
+        val rng = Random(2026)
+        List(30) {
+            EmberParticle(
+                xNorm = rng.nextFloat(),
+                yNorm = rng.nextFloat(),
+                radiusDp = 1.5f + rng.nextFloat() * 2.0f, // 1.5dp – 3.5dp
+                speedNormPerSec = 0.032f + rng.nextFloat() * 0.055f,
+                swayAmp = 0.008f + rng.nextFloat() * 0.018f,
+                swayFreq = 0.6f + rng.nextFloat() * 1.1f,
+                phase = rng.nextFloat() * (2f * PI.toFloat()),
+                hueMix = rng.nextFloat(),
+            )
+        }
+    }
+    val wispPath = remember { Path() }
+    var elapsedSec by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(isRunning) {
+        if (!isRunning) return@LaunchedEffect
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    elapsedSec += dt
+                    for (i in embers.indices) {
+                        val p = embers[i]
+                        p.yNorm -= p.speedNormPerSec * dt
+                        if (p.yNorm < -0.05f) {
+                            p.yNorm = 1.03f
+                            p.xNorm = ((p.xNorm + 0.37f + 0.13f * sin(elapsedSec + p.phase)) % 1f)
+                                .let { if (it < 0f) it + 1f else it }
+                        }
+                    }
+                }
+                lastNanos = frameNanos
+            }
         }
     }
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Base slate
+        val t = elapsedSec
+
+        // 1. Clean dark-slate base (#0E1117)
         drawRect(color = CS_BASE)
 
-        // Distant embers layer (soft, slow)
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    CS_EMBER_DIM.copy(alpha = 0.02f),
-                    Color.Transparent,
-                    CS_EMBER_DIM.copy(alpha = 0.02f),
+        // 2. Soft breathing bottom ember radial glows (keeps center crisp for cards)
+        val breatheLeft = 0.85f + 0.15f * sin(t * 0.9f)
+        val breatheCenter = 0.88f + 0.12f * sin(t * 0.7f + 1.4f)
+        val breatheRight = 0.84f + 0.16f * sin(t * 1.05f + 2.8f)
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to CS_EMBER.copy(alpha = 0.22f * breatheLeft),
+                    0.45f to CS_AMBER.copy(alpha = 0.09f * breatheLeft),
+                    1.0f to Color.Transparent,
                 ),
-                start = Offset(0f, 0f),
-                end = Offset(w, h * 0.6f),
+                center = Offset(w * 0.18f, h * 1.02f),
+                radius = w * 0.42f,
             ),
-            topLeft = Offset.Zero,
-            size = Size(w, h * 0.6f),
+            radius = w * 0.42f,
+            center = Offset(w * 0.18f, h * 1.02f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to CS_EMBER.copy(alpha = 0.26f * breatheCenter),
+                    0.42f to CS_AMBER.copy(alpha = 0.10f * breatheCenter),
+                    1.0f to Color.Transparent,
+                ),
+                center = Offset(w * 0.52f, h * 1.05f),
+                radius = w * 0.52f,
+            ),
+            radius = w * 0.52f,
+            center = Offset(w * 0.52f, h * 1.05f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to CS_AMBER.copy(alpha = 0.18f * breatheRight),
+                    0.45f to CS_EMBER.copy(alpha = 0.08f * breatheRight),
+                    1.0f to Color.Transparent,
+                ),
+                center = Offset(w * 0.84f, h * 1.01f),
+                radius = w * 0.40f,
+            ),
+            radius = w * 0.40f,
+            center = Offset(w * 0.84f, h * 1.01f),
         )
 
-        for (e in embers) {
-            val cx = e.x * w
-            val cy = e.y * h
-            val life = e.life
-            val alpha = (1f - life) * 0.55f
-            val size = e.size * (1f + 0.3f * kotlin.math.sin(e.flicker).toFloat())
-            val color = Color(
-                red = 1f,
-                green = 0.55f + 0.25f * kotlin.math.sin((e.flicker + e.hueShift).toDouble()).toFloat(),
-                blue = 0.15f,
-                alpha = alpha.coerceIn(0f, 0.8f),
+        // 3. Five procedural sine-wave flame wisps gently swaying along the bottom border
+        val wispCount = 5
+        for (i in 0 until wispCount) {
+            val baseCenterX = w * (0.10f + i * 0.20f)
+            val sway = sin(t * (0.85f + i * 0.14f) + i * 1.7f) * (w * 0.028f)
+            val tipX = baseCenterX + sway * 1.45f
+            val baseHalfW = w * (0.085f + (i % 2) * 0.03f)
+            val flameH = h * (0.14f + 0.055f * (0.5f + 0.5f * sin(t * (1.2f + i * 0.2f) + i * 2.1f)))
+            val tipY = h - flameH
+
+            wispPath.reset()
+            wispPath.moveTo(baseCenterX - baseHalfW, h + 4f)
+            wispPath.cubicTo(
+                baseCenterX - baseHalfW * 0.55f + sway * 0.35f, h - flameH * 0.40f,
+                baseCenterX - baseHalfW * 0.25f - sway * 0.45f, h - flameH * 0.72f,
+                tipX, tipY,
             )
-            drawCircle(
-                color = color,
-                center = Offset(cx, cy),
-                radius = size,
+            wispPath.cubicTo(
+                baseCenterX + baseHalfW * 0.22f + sway * 0.50f, h - flameH * 0.70f,
+                baseCenterX + baseHalfW * 0.58f - sway * 0.25f, h - flameH * 0.38f,
+                baseCenterX + baseHalfW, h + 4f,
+            )
+            wispPath.close()
+
+            val alpha = if (i % 2 == 0) 0.11f else 0.08f
+            drawPath(
+                path = wispPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        CS_AMBER.copy(alpha = alpha * 0.75f),
+                        CS_EMBER.copy(alpha = alpha * 1.25f),
+                    ),
+                    startY = tipY,
+                    endY = h,
+                ),
             )
         }
 
-        // Occasional flame tongues near bottom edge
-        val flameTime = time * 2f
-        repeat(3) { i ->
-            val fx = (0.12f + i.toFloat() * 0.35f + 0.06f * kotlin.math.sin(flameTime.toDouble() + i.toDouble()).toFloat()).coerceIn(0f, 1f) * w
-            val baseY = h * 0.92f
-            val flameH = 45f + 20f * kotlin.math.sin(flameTime.toDouble() * 1.3 + i.toDouble()).toFloat()
-            drawArc(
-                color = CS_FLAME_OUTER,
-                topLeft = Offset(fx - 22f, baseY - flameH),
-                size = Size(44f, flameH + 12f),
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = false,
-                style = Stroke(width = 3f),
+        // 4. Rising drifting ember sparks (1.5dp – 3.5dp, smooth fade-out)
+        for (i in embers.indices) {
+            val p = embers[i]
+            val swayX = sin(t * p.swayFreq + p.phase) * p.swayAmp
+            val cx = ((p.xNorm + swayX).coerceIn(-0.02f, 1.02f)) * w
+            val cy = p.yNorm * h
+
+            // Fade smoothly in near bottom (yNorm > 0.88) and fade out cleanly near top
+            val bottomFade = ((1.03f - p.yNorm) / 0.15f).coerceIn(0f, 1f)
+            val topFade = (p.yNorm / 0.55f).coerceIn(0f, 1f)
+            val flicker = 0.72f + 0.28f * sin(t * 3.8f + p.phase)
+            val sparkAlpha = (bottomFade * topFade * flicker * 0.72f).coerceIn(0f, 0.85f)
+            if (sparkAlpha <= 0.02f) continue
+
+            val radiusPx = p.radiusDp.dp.toPx()
+            val sparkColor = Color(
+                red = 1.0f,
+                green = 0.38f + p.hueMix * 0.42f, // #FF61xx -> #FFCCxx
+                blue = 0.06f + p.hueMix * 0.10f,
+                alpha = sparkAlpha,
+            )
+            // Soft outer halo
+            drawCircle(
+                color = sparkColor.copy(alpha = sparkAlpha * 0.28f),
+                radius = radiusPx * 2.2f,
+                center = Offset(cx, cy),
+            )
+            // Bright spark core
+            drawCircle(
+                color = sparkColor,
+                radius = radiusPx,
+                center = Offset(cx, cy),
             )
         }
     }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// HEADER BAR
+// TOP BAR (single crisp non-overlapping row on smartboards/tablets/landscape)
 // ════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun ComebackHeaderBar(
-    boardCount: Int,
+private fun ComebackTopBar(
+    isWide: Boolean,
     searchQuery: String,
     isMutating: Boolean,
     onSearchQueryChange: (String) -> Unit,
-    onAboutClick: () -> Unit,
+    onNewSubjectClick: () -> Unit,
     onQuickUntitledClick: () -> Unit,
-    onNewNamedClick: () -> Unit,
+    onAboutClick: () -> Unit,
 ) {
+    var overflowExpanded by remember { mutableStateOf(false) }
+
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = CS_PANEL,
-        border = BorderStroke(1.dp, CS_BORDER_BRIGHT),
+        color = CS_SURFACE.copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, CS_BORDER_STRONG),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Left: K signature logo + Kazhdyy TEST
+        if (isWide) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    modifier = Modifier.size(34.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_kazhdyy_signature),
-                        contentDescription = "Kazhdyy TEST logo",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-                Text(
-                    text = "Kazhdyy TEST",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.4).sp,
-                    ),
-                    color = CS_TEXT,
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color(0xFF1C212C),
-                    border = BorderStroke(0.5.dp, CS_BORDER_BRIGHT),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = if (boardCount == 1) "1 subject" else "$boardCount subjects",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CS_TEXT_MUTED,
-                    )
-                }
-            }
+                BrandLogoAndVersion()
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            // Center/right: Search bar
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF0E1116),
-                    border = BorderStroke(0.75.dp, CS_BORDER),
+                // Center: properly padded search bar
+                SearchBarField(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = CS_TEXT_MUTED,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Search subjects…",
-                                    fontSize = 13.5.sp,
-                                    color = CS_TEXT_MUTED,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                singleLine = true,
-                                textStyle = TextStyle(color = CS_TEXT, fontSize = 13.5.sp),
-                                cursorBrush = SolidColor(CS_EMBER),
-                                modifier = Modifier.fillMaxWidth(),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = {}),
-                            )
-                        }
-                    }
-                }
-            }
+                        .weight(1f)
+                        .widthIn(min = 160.dp, max = 460.dp)
+                        .padding(horizontal = 4.dp),
+                )
 
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Menu
-            IconButton(onClick = { /* menu reserved */ }, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "Menu",
-                    tint = CS_TEXT_SOFT,
-                    modifier = Modifier.size(20.dp),
+                // Right actions
+                NewSubjectButton(enabled = !isMutating, onClick = onNewSubjectClick)
+                QuickUntitledButton(enabled = !isMutating, onClick = onQuickUntitledClick)
+                AboutRingButton(onClick = onAboutClick)
+                TopBarOverflowMenu(
+                    expanded = overflowExpanded,
+                    onExpandedChange = { overflowExpanded = it },
+                    onNewSubjectClick = onNewSubjectClick,
+                    onQuickUntitledClick = onQuickUntitledClick,
+                    onAboutClick = onAboutClick,
                 )
             }
-
-            // About (circular K ring logo)
-            Surface(
-                shape = CircleShape,
-                color = Color(0xFF101319),
-                border = BorderStroke(0.75.dp, CS_BORDER_BRIGHT),
+        } else {
+            // Compact portrait-phone fallback so nothing ever clips or overlaps.
+            Column(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onAboutClick),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_about_ring),
-                        contentDescription = "About",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            // Quick Untitled
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xFF101319),
-                border = BorderStroke(0.75.dp, CS_BORDER_BRIGHT),
-                modifier = Modifier
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(enabled = !isMutating, onClick = onQuickUntitledClick),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                ) {
-                    Text(
-                        text = "Quick Untitled",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CS_TEXT,
-                    )
-                }
-            }
-
-            // New Subject
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = CS_EMBER,
-                modifier = Modifier
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(enabled = !isMutating, onClick = onNewNamedClick),
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 14.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = CS_ON_ACCENT,
-                        modifier = Modifier.size(17.dp),
+                    BrandLogoAndVersion()
+                    Spacer(modifier = Modifier.weight(1f))
+                    AboutRingButton(onClick = onAboutClick)
+                    TopBarOverflowMenu(
+                        expanded = overflowExpanded,
+                        onExpandedChange = { overflowExpanded = it },
+                        onNewSubjectClick = onNewSubjectClick,
+                        onQuickUntitledClick = onQuickUntitledClick,
+                        onAboutClick = onAboutClick,
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "New Subject",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CS_ON_ACCENT,
+                }
+                SearchBarField(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NewSubjectButton(
+                        enabled = !isMutating,
+                        onClick = onNewSubjectClick,
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickUntitledButton(
+                        enabled = !isMutating,
+                        onClick = onQuickUntitledClick,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -777,69 +796,334 @@ private fun ComebackHeaderBar(
     }
 }
 
+@Composable
+private fun BrandLogoAndVersion() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Signature logo: flame K + blocky white 'azhdyy' on fully transparent background.
+        Image(
+            painter = painterResource(id = R.drawable.ic_kazhdyy_signature),
+            contentDescription = "Kazhdyy",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.height(28.dp),
+        )
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = CS_EMBER.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.45f)),
+            modifier = Modifier.wrapContentWidth(),
+        ) {
+            Text(
+                text = displayVersionLabel(),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CS_AMBER,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchBarField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CS_SURFACE_INSET,
+        border = BorderStroke(1.dp, CS_BORDER),
+        modifier = modifier.height(40.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = CS_TEXT_MUTED,
+                modifier = Modifier.size(18.dp),
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Search subjects...",
+                        fontSize = 13.5.sp,
+                        color = CS_TEXT_MUTED,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(color = CS_TEXT, fontSize = 13.5.sp),
+                    cursorBrush = SolidColor(CS_EMBER),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = {}),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear search",
+                    tint = CS_TEXT_MUTED,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .clickable { onQueryChange("") },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewSubjectButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CS_EMBER,
+        modifier = modifier
+            .wrapContentWidth()
+            .height(38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                tint = CS_ON_EMBER,
+                modifier = Modifier.size(17.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "New Subject",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CS_ON_EMBER,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickUntitledButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CS_SURFACE_ELEVATED,
+        border = BorderStroke(1.dp, CS_BORDER_STRONG),
+        modifier = modifier
+            .wrapContentWidth()
+            .height(38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Quick Untitled",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = CS_TEXT,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutRingButton(onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_about_ring),
+            contentDescription = "About Kazhdyy",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(30.dp),
+        )
+    }
+}
+
+@Composable
+private fun TopBarOverflowMenu(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onNewSubjectClick: () -> Unit,
+    onQuickUntitledClick: () -> Unit,
+    onAboutClick: () -> Unit,
+) {
+    Box {
+        IconButton(
+            onClick = { onExpandedChange(true) },
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = "Menu",
+                tint = CS_TEXT_SOFT,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            modifier = Modifier
+                .background(CS_SURFACE_ELEVATED)
+                .border(1.dp, CS_BORDER_STRONG, RoundedCornerShape(8.dp)),
+        ) {
+            DropdownMenuItem(
+                text = { Text("New Subject", color = CS_TEXT) },
+                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, tint = CS_EMBER) },
+                onClick = {
+                    onExpandedChange(false)
+                    onNewSubjectClick()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Quick Untitled", color = CS_TEXT) },
+                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = CS_TEXT_SOFT) },
+                onClick = {
+                    onExpandedChange(false)
+                    onQuickUntitledClick()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("About Kazhdyy", color = CS_TEXT) },
+                leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = CS_AMBER) },
+                onClick = {
+                    onExpandedChange(false)
+                    onAboutClick()
+                },
+            )
+        }
+    }
+}
+
 // ════════════════════════════════════════════════════════════════════════════
-// FILTER PILLS
+// FILTER PILLS ROW (full-width, wrapContentWidth, never clipped)
 // ════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun ComebackFilterTabs(
+private fun ComebackFilterRow(
     activeFilter: HomeBoardFilter,
+    boardCountLabel: String,
     onFilterSelected: (HomeBoardFilter) -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = CS_PANEL,
-        border = BorderStroke(0.75.dp, CS_BORDER),
+    Row(
         modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
-            modifier = Modifier.padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (filter in HomeBoardFilter.entries) {
                 val active = activeFilter == filter
-                val indicator = animateFloatAsState(targetValue = if (active) 1f else 0f)
-                Box(
+                val bg by animateColorAsState(
+                    targetValue = if (active) CS_EMBER.copy(alpha = 0.16f) else CS_SURFACE.copy(alpha = 0.78f),
+                    animationSpec = tween(160),
+                    label = "pillBg",
+                )
+                val borderColor by animateColorAsState(
+                    targetValue = if (active) CS_EMBER.copy(alpha = 0.75f) else CS_BORDER,
+                    animationSpec = tween(160),
+                    label = "pillBorder",
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (active) CS_TEXT else CS_TEXT_SOFT,
+                    animationSpec = tween(160),
+                    label = "pillText",
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = bg,
+                    border = BorderStroke(1.dp, borderColor),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(CS_EMBER, CS_EMBER_DIM),
-                            ),
-                            alpha = indicator.value,
-                        )
-                        .size(52.dp, 32.dp),
-                    contentAlignment = Alignment.Center,
+                        .wrapContentWidth()
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { onFilterSelected(filter) },
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(7.dp),
-                        color = if (active) Color(0xFF1E2430) else Color.Transparent,
-                        border = if (active) BorderStroke(0.75.dp, CS_EMBER.copy(alpha = 0.5f)) else null,
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(7.dp))
-                            .clickable { onFilterSelected(filter) },
+                            .wrapContentWidth()
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = filter.label,
-                            fontSize = 12.5.sp,
+                            fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) CS_TEXT else CS_TEXT_SOFT,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                            color = textColor,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
             }
         }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Text(
+            text = boardCountLabel,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = CS_TEXT_MUTED,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// SUBJECT BOARD CARD
+// SUBJECT BOARD CARD (16:10 live stroke preview, crisp 1dp border, 3-dot menu)
 // ════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun ComebackSubjectBoardCard(
+private fun SubjectBoardCard(
     board: BoardSummary,
     previewStrokes: List<StrokeData>,
     onOpen: () -> Unit,
@@ -848,75 +1132,79 @@ private fun ComebackSubjectBoardCard(
     onDelete: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val cardInteraction = remember { MutableInteractionSource() }
-    val isPressed by cardInteraction.collectIsPressedAsState()
-    val cardScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
+    val interaction = remember { MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium,
         ),
-        label = "cardScale",
+        label = "boardCardScale",
     )
 
-    val dotColor = if (board.title == DEFAULT_BOARD_TITLE) {
+    val dotColor = if (board.title.equals(DEFAULT_BOARD_TITLE, ignoreCase = true)) {
         Color(0xFF64748B)
     } else {
         SUBJECT_DOT_COLORS[abs(board.title.hashCode()) % SUBJECT_DOT_COLORS.size]
     }
 
     Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = CS_SURFACE.copy(alpha = 0.92f),
+        border = BorderStroke(
+            1.dp,
+            if (isPressed) CS_EMBER.copy(alpha = 0.65f) else CS_BORDER,
+        ),
         modifier = Modifier
             .fillMaxWidth()
-                        .graphicsLayer {
-                scaleX = cardScale
-                scaleY = cardScale
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
             .clip(RoundedCornerShape(16.dp))
             .clickable(
-                interactionSource = cardInteraction,
+                interactionSource = interaction,
                 indication = null,
                 onClick = onOpen,
             ),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF161922),
-        border = BorderStroke(
-            0.75.dp,
-            if (isPressed) Color.White.copy(alpha = 0.25f) else CS_BORDER,
-        ),
     ) {
         Column(modifier = Modifier.padding(bottom = 12.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 10.5f)
+                    .aspectRatio(16f / 10f)
                     .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                    .background(Color(0xFF0E1116))
-                    .border(
-                        width = 0.5.dp,
-                        color = Color.White.copy(alpha = 0.05f),
-                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                    ),
+                    .background(CS_SURFACE_INSET),
             ) {
                 StrokeMiniPreviewCanvas(
                     strokes = previewStrokes,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (board.isStarred) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = "Starred",
-                        tint = CS_EMBER,
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF0A0D13).copy(alpha = 0.80f),
+                        border = BorderStroke(1.dp, CS_AMBER.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(10.dp)
-                            .size(18.dp),
-                    )
+                            .size(26.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = "Starred",
+                                tint = CS_AMBER,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
                 }
                 Surface(
-                    color = Color(0xFF0A0B0F).copy(alpha = 0.88f),
+                    color = Color(0xFF0A0D13).copy(alpha = 0.85f),
                     shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(0.5.dp, CS_BORDER_BRIGHT),
+                    border = BorderStroke(1.dp, CS_BORDER),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(10.dp),
@@ -932,33 +1220,37 @@ private fun ComebackSubjectBoardCard(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         color = CS_TEXT_MUTED,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
             }
+
+            HorizontalDivider(thickness = 1.dp, color = CS_BORDER)
 
             Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 8.dp),
+                    .padding(start = 14.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
                                 .background(dotColor),
                         )
                         Text(
                             text = board.title,
-                            fontSize = 15.5.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = CS_TEXT,
                             maxLines = 1,
@@ -968,7 +1260,7 @@ private fun ComebackSubjectBoardCard(
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = formatUpdatedTimestamp(board.updatedAtMillis),
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         color = CS_TEXT_MUTED,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -978,7 +1270,7 @@ private fun ComebackSubjectBoardCard(
                 Box {
                     IconButton(
                         onClick = { menuExpanded = true },
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
@@ -991,12 +1283,14 @@ private fun ComebackSubjectBoardCard(
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
-                        modifier = Modifier.background(Color(0xFF161922)),
+                        modifier = Modifier
+                            .background(CS_SURFACE_ELEVATED)
+                            .border(1.dp, CS_BORDER_STRONG, RoundedCornerShape(8.dp)),
                     ) {
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    if (board.isStarred) "Unstar" else "Star",
+                                    text = if (board.isStarred) "Unstar" else "Star",
                                     color = CS_TEXT,
                                 )
                             },
@@ -1004,7 +1298,7 @@ private fun ComebackSubjectBoardCard(
                                 Icon(
                                     Icons.Rounded.Star,
                                     contentDescription = null,
-                                    tint = if (board.isStarred) CS_EMBER else CS_TEXT_MUTED,
+                                    tint = if (board.isStarred) CS_AMBER else CS_TEXT_MUTED,
                                 )
                             },
                             onClick = {
@@ -1048,261 +1342,233 @@ private fun ComebackSubjectBoardCard(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// EMPTY STATE
+// FLOATING COLLAPSIBLE BOTTOM-RIGHT POP-UP CARD (Google Drive style)
 // ════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun ComebackEmptyState(
-    onQuickUntitledClick: () -> Unit,
-    onNamedCreateClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = CS_PANEL,
-        border = BorderStroke(0.75.dp, CS_BORDER_BRIGHT),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(420.dp)
-            .padding(top = 20.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 34.dp, vertical = 30.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF1C212C),
-                border = BorderStroke(0.75.dp, CS_BORDER_BRIGHT),
-                modifier = Modifier.size(56.dp),
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_kazhdyy_signature),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp)
-                        .alpha(0.9f),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "NO WHITEBOARDS YET!!",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.2).sp,
-                ),
-                color = CS_TEXT,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = "Start your first subject — every board saves automatically every 10 seconds.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = CS_TEXT_SOFT,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF1C212C),
-                    border = BorderStroke(0.75.dp, CS_BORDER_BRIGHT),
-                    modifier = Modifier
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onQuickUntitledClick),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    ) {
-                        Text(
-                            text = "Quick Untitled",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = CS_TEXT,
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = CS_EMBER,
-                    modifier = Modifier
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onNamedCreateClick),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 15.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                            tint = CS_ON_ACCENT,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            text = "New Subject",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = CS_ON_ACCENT,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// RIGHT SIDEBAR — CLASS X-C header, boards card, daily quotes
-// ════════════════════════════════════════════════════════════════════════════
-
-@Composable
-private fun ComebackSidebarHeader() {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = "CLASS X-C",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CS_EMBER,
-            letterSpacing = 1.2.sp,
-        )
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF1A1F2A),
-            border = BorderStroke(0.75.dp, CS_EMBER.copy(alpha = 0.35f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(90.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "90%+ IN BOARDS",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.2).sp,
-                    ),
-                    color = CS_TEXT,
-                )
-                Text(
-                    text = "Average across all subjects this term",
-                    fontSize = 11.5.sp,
-                    color = CS_TEXT_MUTED,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ComebackDailyQuoteWidget(
+private fun CollapsibleBoardsWidget(
+    expanded: Boolean,
     quote: DailyQuote?,
-    quoteError: String?,
-    onRetry: () -> Unit,
+    quoteStatus: String?,
+    isFetching: Boolean,
+    onToggleExpanded: () -> Unit,
+    onRefreshQuote: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = "DAILY QUOTE",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CS_EMBER,
-            letterSpacing = 1.1.sp,
-        )
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = CS_PANEL,
-            border = BorderStroke(0.75.dp, CS_BORDER_BRIGHT),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
+    AnimatedContent(
+        targetState = expanded,
+        transitionSpec = {
+            if (targetState) {
+                (slideInVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } +
+                    fadeIn(tween(180))) togetherWith fadeOut(tween(120))
+            } else {
+                fadeIn(tween(150)) togetherWith
+                    (slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } +
+                        fadeOut(tween(150)))
+            }
+        },
+        label = "floatingBoardsWidget",
+        modifier = modifier,
+    ) { isOpen ->
+        if (!isOpen) {
+            // Minimized compact pill (default) — never blocks cards underneath
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = CS_SURFACE.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.65f)),
+                shadowElevation = 6.dp,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .wrapContentWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onToggleExpanded),
             ) {
-                val q = quote
-                if (q != null) {
+                Row(
+                    modifier = Modifier.padding(start = 10.dp, end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_kazhdyy_flame_k),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(18.dp),
+                    )
                     Text(
-                        text = "\"${q.text}\"",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontStyle = FontStyle.Italic,
-                        ),
+                        text = "CLASS X-C • 90%+",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = CS_TEXT,
-                        textAlign = TextAlign.Center,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        softWrap = false,
                     )
-                    Text(
-                        text = "— ${q.author}",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CS_EMBER,
-                    )
-                }
-                if (quoteError != null) {
-                    Text(
-                        text = quoteError,
-                        fontSize = 11.5.sp,
-                        color = Color(0xFFFCA5A5),
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = "Expand widget",
+                        tint = CS_AMBER,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-                if (q == null && quoteError == null) {
-                    CircularProgressIndicator(
-                        color = CS_EMBER,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                if (q == null && quoteError != null) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFF161922),
-                        border = BorderStroke(0.5.dp, Color(0xFFFCA5A5).copy(alpha = 0.4f)),
+            }
+        } else {
+            // Expanded floating card (~300.dp wide)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CS_SURFACE.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.50f)),
+                shadowElevation = 10.dp,
+                modifier = Modifier.width(300.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Header row
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onRetry),
+                            .background(CS_SURFACE_ELEVATED.copy(alpha = 0.9f))
+                            .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = Color(0xFFFCA5A5),
-                                modifier = Modifier.size(14.dp),
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_kazhdyy_flame_k),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "CLASS X-C",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CS_TEXT,
+                                letterSpacing = 0.8.sp,
                             )
                             Text(
-                                text = "Retry",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFFFCA5A5),
+                                text = "Comeback Season 2026-27",
+                                fontSize = 10.5.sp,
+                                color = CS_TEXT_MUTED,
                             )
+                        }
+                        IconButton(
+                            onClick = onToggleExpanded,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Minimize widget",
+                                tint = CS_TEXT_SOFT,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 1.dp, color = CS_BORDER)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // Ember goal badge
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = CS_EMBER.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "90%+ IN BOARDS",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CS_EMBER_SOFT,
+                                    letterSpacing = 0.5.sp,
+                                )
+                                Text(
+                                    text = "GOAL",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CS_AMBER,
+                                    letterSpacing = 0.9.sp,
+                                )
+                            }
+                        }
+
+                        // Daily quote section
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "DAILY QUOTE",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CS_AMBER,
+                                    letterSpacing = 1.0.sp,
+                                )
+                                IconButton(
+                                    onClick = onRefreshQuote,
+                                    enabled = !isFetching,
+                                    modifier = Modifier.size(24.dp),
+                                ) {
+                                    if (isFetching) {
+                                        CircularProgressIndicator(
+                                            color = CS_AMBER,
+                                            strokeWidth = 1.5.dp,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = "Refresh quote",
+                                            tint = CS_TEXT_MUTED,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            val currentQuote = quote
+                            if (currentQuote != null) {
+                                Text(
+                                    text = "\"${currentQuote.text}\"",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 13.sp,
+                                        lineHeight = 19.sp,
+                                        fontStyle = FontStyle.Italic,
+                                    ),
+                                    color = CS_TEXT,
+                                )
+                                Text(
+                                    text = "— ${currentQuote.author}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = CS_AMBER,
+                                )
+                            } else {
+                                Text(
+                                    text = "Loading daily quote...",
+                                    fontSize = 12.sp,
+                                    color = CS_TEXT_MUTED,
+                                )
+                            }
+                            quoteStatus?.let { status ->
+                                Text(
+                                    text = status,
+                                    fontSize = 11.sp,
+                                    color = CS_TEXT_MUTED,
+                                )
+                            }
                         }
                     }
                 }
@@ -1312,20 +1578,66 @@ private fun ComebackDailyQuoteWidget(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// SUBJECT DOT COLORS
+// EMPTY STATE
 // ════════════════════════════════════════════════════════════════════════════
 
-private val SUBJECT_DOT_COLORS = listOf(
-    Color(0xFF3B82F6), // Cobalt
-    Color(0xFF22D3EE), // Cyan
-    Color(0xFF22C55E), // Green
-    Color(0xFFA855F7), // Purple
-    Color(0xFFF97316), // Orange
-    Color(0xFFEC4899), // Pink
-)
+@Composable
+private fun ComebackEmptyState(
+    onQuickUntitledClick: () -> Unit,
+    onNewSubjectClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = 56.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = CS_SURFACE.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, CS_BORDER_STRONG),
+            modifier = Modifier.widthIn(max = 460.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_kazhdyy_signature),
+                    contentDescription = "Kazhdyy",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .height(42.dp)
+                        .alpha(0.95f),
+                )
+                Text(
+                    text = "NO WHITEBOARDS YET",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp,
+                    ),
+                    color = CS_TEXT,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "Create your first subject board — every stroke saves automatically every 10 seconds.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = CS_TEXT_SOFT,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickUntitledButton(enabled = true, onClick = onQuickUntitledClick)
+                    NewSubjectButton(enabled = true, onClick = onNewSubjectClick)
+                }
+            }
+        }
+    }
+}
 
 // ════════════════════════════════════════════════════════════════════════════
-// UPDATE / ABOUT / DIALOGS (kept compatible, refreshed branding)
+// UPDATE / ABOUT / BOARD DIALOGS
 // ════════════════════════════════════════════════════════════════════════════
 
 @Composable
@@ -1337,7 +1649,12 @@ private fun UpdateAvailableDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notesScroll = rememberScrollState()
-    val currentVersionClean = BuildConfig.VERSION_NAME.substringBefore('-')
+    val currentLabel = displayVersionLabel()
+    val targetLabel = if (update.versionName.startsWith("v", ignoreCase = true)) {
+        update.versionName
+    } else {
+        "v${update.versionName}"
+    }
 
     var cachedApk by remember(update.versionName) {
         mutableStateOf(AppUpdateChecker.getCachedUpdateApk(context, update.versionName))
@@ -1348,42 +1665,42 @@ private fun UpdateAvailableDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
-        containerColor = Color(0xFF13161D),
+        containerColor = CS_SURFACE,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.border(
             width = 1.dp,
-            color = Color.White.copy(alpha = 0.12f),
+            color = CS_BORDER_STRONG,
             shape = RoundedCornerShape(16.dp),
         ),
         title = {
             Text(
-                text = "New Update Found (v${update.versionName})",
+                text = "New Update Found ($targetLabel)",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = CS_TEXT,
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = if (cachedApk != null) {
-                        "Kazhdyy TEST v${update.versionName} is downloaded and ready to install."
+                        "Kazhdyy $targetLabel is downloaded and ready to install."
                     } else {
-                        "Do you want to update to Kazhdyy TEST v${update.versionName}?"
+                        "Do you want to update to Kazhdyy $targetLabel?"
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFE5E7EB),
+                    color = CS_TEXT_SOFT,
                 )
                 Text(
-                    text = "Current: v$currentVersionClean  →  Latest: v${update.versionName}",
+                    text = "Current: $currentLabel  →  Latest: $targetLabel",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF60A5FA),
+                    color = CS_AMBER,
                 )
                 if (update.releaseNotes.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF0B0D11),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                        color = CS_SURFACE_INSET,
+                        border = BorderStroke(1.dp, CS_BORDER),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp),
@@ -1391,7 +1708,7 @@ private fun UpdateAvailableDialog(
                         Text(
                             text = update.releaseNotes,
                             style = MaterialTheme.typography.bodySmall,
-                            color = KazhdyyTokens.TextSecondary,
+                            color = CS_TEXT_SOFT,
                             modifier = Modifier
                                 .verticalScroll(notesScroll)
                                 .padding(10.dp),
@@ -1402,8 +1719,8 @@ private fun UpdateAvailableDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         LinearProgressIndicator(
                             progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
-                            color = Color(0xFF3B82F6),
-                            trackColor = Color(0xFF1F2430),
+                            color = CS_EMBER,
+                            trackColor = CS_SURFACE_ELEVATED,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
@@ -1412,7 +1729,7 @@ private fun UpdateAvailableDialog(
                         Text(
                             text = "Downloading… $downloadProgress%",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF93C5FD),
+                            color = CS_AMBER,
                         )
                     }
                 }
@@ -1464,8 +1781,8 @@ private fun UpdateAvailableDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3B82F6),
-                    contentColor = Color.White,
+                    containerColor = CS_EMBER,
+                    contentColor = CS_ON_EMBER,
                 ),
                 shape = RoundedCornerShape(8.dp),
             ) {
@@ -1484,7 +1801,7 @@ private fun UpdateAvailableDialog(
                 enabled = !isDownloading,
                 onClick = onDismiss,
             ) {
-                Text("No", color = KazhdyyTokens.TextSecondary)
+                Text("No", color = CS_TEXT_MUTED)
             }
         },
     )
@@ -1497,74 +1814,78 @@ private fun AboutDialog(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val currentVersionClean = BuildConfig.VERSION_NAME.substringBefore('-')
+    val versionLabel = displayVersionLabel()
+    val isTestBuild = remember { AppUpdateChecker.isTestBuild(BuildConfig.VERSION_NAME) }
+
     var isChecking by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
-    var statusIsError by remember { mutableStateOf(false) }
-    var readyCachedUpdate by remember { mutableStateOf<Pair<String, java.io.File>?>(null) }
-    var readyCachedTest by remember { mutableStateOf<Pair<String, java.io.File>?>(null) }
+    var statusTone by remember { mutableIntStateOf(0) } // 0 = success/info, 1 = test notice, 2 = error
+    var readyCachedUpdate by remember { mutableStateOf<Pair<String, File>?>(null) }
 
     LaunchedEffect(Unit) {
         readyCachedUpdate = withContext(Dispatchers.IO) {
-            AppUpdateChecker.findCachedNewerApk(context.applicationContext, BuildConfig.VERSION_NAME)
-        }
-        readyCachedTest = withContext(Dispatchers.IO) {
-            AppUpdateChecker.findCachedNewerTestApk(context.applicationContext, BuildConfig.VERSION_NAME)
+            val appCtx = context.applicationContext
+            if (isTestBuild) {
+                AppUpdateChecker.findCachedNewerTestApk(appCtx, BuildConfig.VERSION_NAME)
+            } else {
+                AppUpdateChecker.findCachedNewerApk(appCtx, BuildConfig.VERSION_NAME)
+            }
         }
     }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = Color(0xFF13161D),
-            border = BorderStroke(1.dp, CS_BORDER_BRIGHT),
+            color = CS_SURFACE,
+            border = BorderStroke(1.dp, CS_BORDER_STRONG),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 26.dp, vertical = 24.dp),
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    modifier = Modifier.size(44.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_about_ring),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
-
+                Image(
+                    painter = painterResource(id = R.drawable.ic_about_ring),
+                    contentDescription = "Kazhdyy icon",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(48.dp),
+                )
                 Spacer(modifier = Modifier.height(10.dp))
-
                 Text(
-                    text = "About",
+                    text = if (isTestBuild) "Kazhdyy TEST" else "Kazhdyy",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = CS_TEXT,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Kazhdyy TEST",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = CS_EMBER,
-                )
-                Spacer(modifier = Modifier.height(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = CS_EMBER.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.45f)),
+                ) {
+                    Text(
+                        text = versionLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CS_AMBER,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF0B0D11),
-                    border = BorderStroke(0.75.dp, CS_BORDER),
+                    color = CS_SURFACE_INSET,
+                    border = BorderStroke(1.dp, CS_BORDER),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 22.dp, vertical = 22.dp),
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -1581,29 +1902,25 @@ private fun AboutDialog(
                             color = CS_TEXT_SOFT,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "Updates weekly",
+                            text = if (isTestBuild) {
+                                "Prerelease test build • hidden from public site"
+                            } else {
+                                "Updates weekly"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = CS_TEXT_MUTED,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "v1TEST",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = CS_EMBER,
-                            textAlign = TextAlign.Center,
-                        )
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        val ready = readyCachedTest ?: readyCachedUpdate
-                        ready?.let { (cachedVer, cachedFile) ->
+                        readyCachedUpdate?.let { (cachedVer, cachedFile) ->
+                            val cachedLabel = if (cachedVer.startsWith("v", ignoreCase = true)) cachedVer else "v$cachedVer"
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFF131A27),
-                                border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.55f)),
+                                color = CS_SURFACE_ELEVATED,
+                                border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.6f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
@@ -1614,29 +1931,28 @@ private fun AboutDialog(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        text = "Ready to restart (v$cachedVer)",
+                                        text = "Ready to restart ($cachedLabel)",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF93C5FD),
+                                        color = CS_AMBER,
                                     )
                                     Button(
                                         onClick = {
                                             statusMessage = null
-                                            statusIsError = false
                                             scope.launch {
                                                 AppUpdateChecker.installWithPackageInstaller(
                                                     context = context,
                                                     apkFile = cachedFile,
                                                     onError = { err ->
-                                                        statusIsError = true
+                                                        statusTone = 2
                                                         statusMessage = err
                                                     },
                                                 )
                                             }
                                         },
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF3B82F6),
-                                            contentColor = Color.White,
+                                            containerColor = CS_EMBER,
+                                            contentColor = CS_ON_EMBER,
                                         ),
                                         shape = RoundedCornerShape(8.dp),
                                     ) {
@@ -1648,32 +1964,41 @@ private fun AboutDialog(
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF1C2029),
+                            shape = RoundedCornerShape(9.dp),
+                            color = CS_SURFACE_ELEVATED,
                             border = BorderStroke(
                                 1.dp,
-                                if (isChecking) Color(0xFF3B82F6) else Color(0xFF2D3342),
+                                if (isChecking) CS_EMBER else CS_BORDER_STRONG,
                             ),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(9.dp))
                                 .clickable(enabled = !isChecking) {
                                     isChecking = true
                                     statusMessage = null
-                                    statusIsError = false
+                                    statusTone = 0
                                     scope.launch {
                                         when (val result = AppUpdateChecker.checkForUpdateResult(BuildConfig.VERSION_NAME)) {
                                             is UpdateCheckResult.UpdateAvailable -> {
                                                 isChecking = false
                                                 onUpdateFound(result.info)
                                             }
+                                            is UpdateCheckResult.UpToDateTestBuild -> {
+                                                isChecking = false
+                                                statusTone = 1
+                                                val publicNote = result.latestPublicTag
+                                                    ?.let { "\nLatest public release: $it" }
+                                                    .orEmpty()
+                                                statusMessage =
+                                                    "Test build v${result.currentVersionName} — no newer test prerelease found.$publicNote"
+                                            }
                                             UpdateCheckResult.UpToDate -> {
                                                 isChecking = false
-                                                statusIsError = false
-                                                statusMessage = "You're on the latest version (v$currentVersionClean)"
+                                                statusTone = 0
+                                                statusMessage = "You're on the latest public release ($versionLabel)."
                                             }
                                             UpdateCheckResult.Error -> {
                                                 isChecking = false
-                                                statusIsError = true
+                                                statusTone = 2
                                                 statusMessage = "Couldn't check for updates. Check your internet connection."
                                             }
                                         }
@@ -1681,57 +2006,50 @@ private fun AboutDialog(
                                 },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 if (isChecking) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(13.dp),
-                                        color = Color(0xFF3B82F6),
+                                        color = CS_EMBER,
                                         strokeWidth = 1.8.dp,
                                     )
                                 }
                                 Text(
                                     text = if (isChecking) "Checking..." else "Check for Updates",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (isChecking) Color(0xFF93C5FD) else Color(0xFFF3F4F6),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isChecking) CS_AMBER else CS_TEXT,
                                 )
                             }
                         }
 
                         statusMessage?.let { msg ->
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = msg,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (statusIsError) Color(0xFFFCA5A5) else Color(0xFF86EFAC),
+                                color = when (statusTone) {
+                                    2 -> Color(0xFFFCA5A5)
+                                    1 -> CS_AMBER
+                                    else -> Color(0xFF86EFAC)
+                                },
                                 textAlign = TextAlign.Center,
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 TextButton(onClick = onDismiss) {
-                    Text("Close", color = KazhdyyTokens.AccentCobaltSoft)
+                    Text("Close", color = CS_TEXT_SOFT)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun EmptyHubState(
-    onQuickUntitledClick: () -> Unit,
-    onNamedCreateClick: () -> Unit,
-) {
-    ComebackEmptyState(
-        onQuickUntitledClick = onQuickUntitledClick,
-        onNamedCreateClick = onNamedCreateClick,
-    )
 }
 
 @Composable
@@ -1743,30 +2061,30 @@ private fun CreateBoardDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0E1016),
-        titleContentColor = Color.White,
-        textContentColor = KazhdyyTokens.TextSecondary,
+        containerColor = CS_SURFACE,
+        titleContentColor = CS_TEXT,
+        textContentColor = CS_TEXT_SOFT,
         title = { Text("New Subject Whiteboard") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Name this board (or leave blank for \"$DEFAULT_BOARD_TITLE\").",
                     style = MaterialTheme.typography.bodySmall,
-                    color = KazhdyyTokens.TextSecondary,
+                    color = CS_TEXT_SOFT,
                 )
                 OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    placeholder = { Text(DEFAULT_BOARD_TITLE, color = KazhdyyTokens.TextMuted) },
+                    placeholder = { Text(DEFAULT_BOARD_TITLE, color = CS_TEXT_MUTED) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = KazhdyyTokens.AccentCobalt,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.20f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedContainerColor = Color(0xFF08090C),
-                        unfocusedContainerColor = Color(0xFF08090C),
+                        focusedBorderColor = CS_EMBER,
+                        unfocusedBorderColor = CS_BORDER_STRONG,
+                        focusedTextColor = CS_TEXT,
+                        unfocusedTextColor = CS_TEXT,
+                        focusedContainerColor = CS_SURFACE_INSET,
+                        unfocusedContainerColor = CS_SURFACE_INSET,
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { onConfirm(nameInput) }),
@@ -1779,16 +2097,16 @@ private fun CreateBoardDialog(
                 onClick = { onConfirm(nameInput) },
                 shape = RoundedCornerShape(9.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = KazhdyyTokens.AccentCobalt,
-                    contentColor = Color.White,
+                    containerColor = CS_EMBER,
+                    contentColor = CS_ON_EMBER,
                 ),
             ) {
-                Text("Create & Open")
+                Text("Create & Open", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = KazhdyyTokens.TextSecondary)
+                Text("Cancel", color = CS_TEXT_MUTED)
             }
         },
     )
@@ -1804,24 +2122,24 @@ private fun RenameBoardDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0E1016),
-        titleContentColor = Color.White,
-        textContentColor = KazhdyyTokens.TextSecondary,
+        containerColor = CS_SURFACE,
+        titleContentColor = CS_TEXT,
+        textContentColor = CS_TEXT_SOFT,
         title = { Text("Rename Whiteboard") },
         text = {
             OutlinedTextField(
                 value = nameInput,
                 onValueChange = { nameInput = it },
-                placeholder = { Text(DEFAULT_BOARD_TITLE, color = KazhdyyTokens.TextMuted) },
+                placeholder = { Text(DEFAULT_BOARD_TITLE, color = CS_TEXT_MUTED) },
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = KazhdyyTokens.AccentCobalt,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.20f),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedContainerColor = Color(0xFF08090C),
-                    unfocusedContainerColor = Color(0xFF08090C),
+                    focusedBorderColor = CS_EMBER,
+                    unfocusedBorderColor = CS_BORDER_STRONG,
+                    focusedTextColor = CS_TEXT,
+                    unfocusedTextColor = CS_TEXT,
+                    focusedContainerColor = CS_SURFACE_INSET,
+                    unfocusedContainerColor = CS_SURFACE_INSET,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onConfirm(nameInput) }),
@@ -1833,16 +2151,16 @@ private fun RenameBoardDialog(
                 onClick = { onConfirm(nameInput) },
                 shape = RoundedCornerShape(9.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = KazhdyyTokens.AccentCobalt,
-                    contentColor = Color.White,
+                    containerColor = CS_EMBER,
+                    contentColor = CS_ON_EMBER,
                 ),
             ) {
-                Text("Save")
+                Text("Save", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = KazhdyyTokens.TextSecondary)
+                Text("Cancel", color = CS_TEXT_MUTED)
             }
         },
     )
@@ -1856,9 +2174,9 @@ private fun DeleteBoardConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0E1016),
-        titleContentColor = Color.White,
-        textContentColor = KazhdyyTokens.TextSecondary,
+        containerColor = CS_SURFACE,
+        titleContentColor = CS_TEXT,
+        textContentColor = CS_TEXT_SOFT,
         title = { Text("Delete Whiteboard?") },
         text = {
             Text("Permanently remove \"$boardTitle\" and its saved board file from this device.")
@@ -1872,12 +2190,12 @@ private fun DeleteBoardConfirmDialog(
                     contentColor = Color(0xFF2A0606),
                 ),
             ) {
-                Text("Delete")
+                Text("Delete", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = KazhdyyTokens.TextSecondary)
+                Text("Cancel", color = CS_TEXT_MUTED)
             }
         },
     )
@@ -1885,16 +2203,16 @@ private fun DeleteBoardConfirmDialog(
 
 private fun formatUpdatedTimestamp(updatedAtMillis: Long): String {
     if (updatedAtMillis <= 0L) return "Just now"
-    val now = Calendar.getInstance()
-    val diffMs = (now.timeInMillis - updatedAtMillis).coerceAtLeast(0L)
+    val diffMs = (System.currentTimeMillis() - updatedAtMillis).coerceAtLeast(0L)
     if (diffMs < 60_000L) return "Just now"
     val fmt = SimpleDateFormat("d MMM • h:mm a", Locale.getDefault())
-    return fmt.format(Date(updatedAtMillis)).lowercase(Locale.getDefault())
+    return fmt.format(Date(updatedAtMillis))
+        .lowercase(Locale.getDefault())
         .replaceFirstChar { it.uppercase() }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// DAILY QUOTE MODEL & NETWORK
+// DAILY QUOTE (JSON fetch + local cache + offline fallback)
 // ════════════════════════════════════════════════════════════════════════════
 
 private data class DailyQuote(
@@ -1912,61 +2230,66 @@ private fun dayIndex(): Int {
     return (cal.timeInMillis / 86_400_000L).toInt()
 }
 
-private fun loadCachedQuote(context: android.content.Context): DailyQuote? {
+private fun loadCachedQuote(context: Context): DailyQuote? {
     val file = File(context.filesDir, "daily_quote.json")
     if (!file.exists()) return null
     return runCatching {
-        val obj = org.json.JSONObject(file.readText())
+        val obj = JSONObject(file.readText())
+        val text = obj.optString("text", "").trim()
+        if (text.isEmpty()) return null
         DailyQuote(
-            text = obj.optString("text", ""),
-            author = obj.optString("author", "Kazhdyy"),
+            text = text,
+            author = obj.optString("author", "Class X-C").ifBlank { "Class X-C" },
             offline = false,
         )
     }.getOrNull()
 }
 
-private fun saveCachedQuote(context: android.content.Context, quote: DailyQuote) {
+private fun saveCachedQuote(context: Context, quote: DailyQuote) {
     runCatching {
-        val obj = org.json.JSONObject().apply {
+        val obj = JSONObject().apply {
             put("text", quote.text)
             put("author", quote.author)
         }
-        File(context.filesDir, "daily_quote.json").writeText(obj.toString())
+        val target = File(context.filesDir, "daily_quote.json")
+        val tmp = File(context.filesDir, "daily_quote.json.tmp")
+        tmp.writeText(obj.toString())
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
     }
 }
 
-private suspend fun fetchDailyQuote(context: android.content.Context): DailyQuote? {
-    return withContext(Dispatchers.IO) {
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (URL("https://api.github.com/repos/SpandanBiswaz/Kazhdyy/contents/site/quotes.json")
-                .openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5_000
-                readTimeout = 5_000
-                useCaches = false
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "Kazhdyy-Android/${BuildConfig.VERSION_NAME}")
-            }
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                return@withContext null
-            }
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val obj = org.json.JSONObject(body)
-            val content = obj.optString("content", "")
-            val decoded = java.util.Base64.getDecoder().decode(content)
-            val json = String(decoded, java.nio.charset.StandardCharsets.UTF_8)
-            val arr = org.json.JSONArray(json)
-            val idx = dayIndex() % arr.length()
-            val item = arr.optJSONObject(idx) ?: return@withContext null
-            val text = item.optString("text", "").trim()
-            val author = item.optString("author", "Class X-C").trim()
-            if (text.isEmpty()) return@withContext null
-            return@withContext DailyQuote(text = text, author = author)
-        } catch (_: Exception) {
-            null
-        } finally {
-            connection?.disconnect()
+private suspend fun fetchDailyQuote(): DailyQuote? = withContext(Dispatchers.IO) {
+    var connection: HttpURLConnection? = null
+    try {
+        connection = (URL("https://api.github.com/repos/SpandanBiswaz/Kazhdyy/contents/site/quotes.json")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            useCaches = false
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "Kazhdyy-Android/${BuildConfig.VERSION_NAME}")
         }
+        if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
+        val body = connection.inputStream.bufferedReader().use { it.readText() }
+        val obj = JSONObject(body)
+        val content = obj.optString("content", "")
+        if (content.isBlank()) return@withContext null
+        val decoded = Base64.decode(content, Base64.DEFAULT)
+        val json = String(decoded, StandardCharsets.UTF_8)
+        val arr = JSONArray(json)
+        if (arr.length() == 0) return@withContext null
+        val item = arr.optJSONObject(dayIndex() % arr.length()) ?: return@withContext null
+        val text = item.optString("text", "").trim()
+        val author = item.optString("author", "Class X-C").trim().ifEmpty { "Class X-C" }
+        if (text.isEmpty()) return@withContext null
+        DailyQuote(text = text, author = author)
+    } catch (_: Exception) {
+        null
+    } finally {
+        connection?.disconnect()
     }
 }

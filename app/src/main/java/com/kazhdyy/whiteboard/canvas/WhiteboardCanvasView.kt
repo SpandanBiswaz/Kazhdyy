@@ -107,9 +107,9 @@ class WhiteboardCanvasView(context: Context) : View(context) {
     private var staticInkCanvas: Canvas? = null
     private var bitmapScale: Float = 1f
 
-    // Faint top-center K logo watermark bitmap
+    // Faint top-center outlined grey-line K watermark bitmap (no glow)
     private val watermarkSource: Bitmap? = runCatching {
-        BitmapFactory.decodeResource(resources, R.drawable.ic_kazhdyy_k_glyph)
+        BitmapFactory.decodeResource(resources, R.drawable.ic_watermark)
     }.getOrNull()
     private val palmIconBitmap: Bitmap? = runCatching {
         BitmapFactory.decodeResource(resources, R.drawable.ic_eraser_palm)
@@ -399,8 +399,9 @@ class WhiteboardCanvasView(context: Context) : View(context) {
         val b = Color.blue(backgroundArgb)
         val luminance = (r * 299 + g * 587 + b * 114) / 1000
         val contrastColor = if (luminance < 128) Color.WHITE else Color.rgb(18, 18, 18)
-        watermarkPaint.colorFilter = PorterDuffColorFilter(contrastColor, PorterDuff.Mode.SRC_IN)
-        watermarkPaint.alpha = 15
+        val watermarkTint = if (luminance < 128) Color.rgb(185, 192, 204) else Color.rgb(90, 96, 108)
+        watermarkPaint.colorFilter = PorterDuffColorFilter(watermarkTint, PorterDuff.Mode.SRC_IN)
+        watermarkPaint.alpha = 32
         templatePaint.color = contrastColor
         templatePaint.alpha = if (luminance < 128) 26 else 32
     }
@@ -432,10 +433,10 @@ class WhiteboardCanvasView(context: Context) : View(context) {
         // 3. Optional Background Template (Ruled / Grid / Dots)
         drawBackgroundTemplate(canvas)
 
-        // 4. Very faint top-center K logo watermark
+        // 4. Very faint top-center grey-line K watermark (no glow)
         watermarkSource?.let { logo ->
             if (watermarkTopOffsetPx >= 0f) {
-                val targetSize = 36f * density
+                val targetSize = 40f * density
                 val cx = width * 0.5f
                 val top = watermarkTopOffsetPx
                 watermarkDstRect.set(

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.kazhdyy.whiteboard.data.BoardRepository
 import com.kazhdyy.whiteboard.model.BoardSummary
+import com.kazhdyy.whiteboard.model.DEFAULT_BOARD_TITLE
 import com.kazhdyy.whiteboard.model.StrokeData
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,8 +15,8 @@ import kotlinx.coroutines.launch
 
 enum class HomeBoardFilter(val label: String) {
     ALL("All"),
-    RECENT("Recent"),
     STARRED("Starred"),
+    SUBJECTS("Subjects"),
 }
 
 data class HomeUiState(
@@ -31,8 +32,10 @@ data class HomeUiState(
         get() {
             val filteredByTab = when (activeFilter) {
                 HomeBoardFilter.ALL -> boards
-                HomeBoardFilter.RECENT -> boards.sortedByDescending { it.updatedAtMillis }.take(8)
                 HomeBoardFilter.STARRED -> boards.filter { it.isStarred }
+                HomeBoardFilter.SUBJECTS -> boards.filter {
+                    !it.title.equals(DEFAULT_BOARD_TITLE, ignoreCase = true)
+                }
             }
             val q = searchQuery.trim()
             return if (q.isEmpty()) {

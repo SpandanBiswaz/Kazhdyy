@@ -37,6 +37,10 @@ data class DownloadProgress(
 sealed class UpdateCheckResult {
     data class UpdateAvailable(val info: AppUpdateInfo) : UpdateCheckResult()
     data object UpToDate : UpdateCheckResult()
+    data class UpToDateTestBuild(
+        val currentVersionName: String,
+        val latestPublicTag: String? = null,
+    ) : UpdateCheckResult()
     data object Error : UpdateCheckResult()
 }
 
@@ -76,20 +80,28 @@ object AppUpdateChecker {
         currentVersionName: String = BuildConfig.VERSION_NAME,
     ): AppUpdateInfo? = when (val result = checkForUpdateResult(currentVersionName)) {
         is UpdateCheckResult.UpdateAvailable -> result.info
-        UpdateCheckResult.UpToDate, UpdateCheckResult.Error -> null
+        UpdateCheckResult.UpToDate,
+        is UpdateCheckResult.UpToDateTestBuild,
+        UpdateCheckResult.Error,
+        -> null
     }
 
     /**
-     * Checks GitHub Releases on [Dispatchers.IO] and distinguishes up-to-date vs. error/offline
-     * for manual "Check for Updates" actions in the About dialog. For Kazhdyy TEST builds
-     * (e.g. `v1TEST`), queries `/releases?per_page=15` and picks the highest `vXTEST` prerelease.
+     * Checks GitHub Releases on [Dispatchers.IO] and distinguishes:
+     * - prerelease test builds (`v1TEST`, `v2TEST`, …) comparing strictly against `vXTEST`
+     *   prereleases (returning [UpdateCheckResult.UpToDateTestBuild] so test builds never falsely
+     *   claim to be on the latest public release),
+     * - public releases querying `/releases/latest` and comparing numeric semantic segments.
      */
     suspend fun checkForUpdateResult(
         currentVersionName: String = BuildConfig.VERSION_NAME,
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(TEST_RELEASES_URL).openConnection() as HttpURLConnection).apply {
+            val isTest = isTestBuild(currentVersionName)
+            val targetUrl = if (isTest) TEST_RELEASES_URL else LATEST_RELEASE_URL
+
+            connection = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
@@ -103,38 +115,16 @@ object AppUpdateChecker {
             }
 
             val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val releases = parseReleasesJson(body) ?: return@withContext UpdateCheckResult.Error
+            if (isTest) {
+                val releases = parseReleasesJson(body) ?: return@withContext UpdateCheckResult.Error
+                return@withContext evaluateTestReleaseUpdate(releases, currentVersionName)
+            }
 
-            val currentTest = extractTestNumber(currentVersionName)
-            val candidates = releases
-                .filter { it.isPrerelease }
-                .mapNotNull { release ->
-                    extractTestNumber(release.tagName)?.let { num ->
-                        release to num
-                    }
-                }
-
-            val currentNum = currentTest ?: 0
-            val best = candidates
-                .filter { it.second > currentNum }
-                .maxByOrNull { it.second }
-
-            return@withContext when (val found = best) {
-                null -> UpdateCheckResult.UpToDate
-                else -> {
-                    val asset = findTestApkAsset(found.first.assets)
-                    val downloadUrl = asset?.takeIf { TEST_APK_REGEX.matches(it.name) }?.browser_download_url
-                        ?: found.first.apkDownloadUrl
-                    UpdateCheckResult.UpdateAvailable(
-                    AppUpdateInfo(
-                        versionName = "v${found.second}TEST",
-                        tagName = found.first.tagName,
-                        releaseNotes = found.first.notes,
-                        htmlUrl = found.first.htmlUrl,
-                        apkDownloadUrl = downloadUrl,
-                    )
-                )
-                }
+            val latest = parseReleaseJson(body) ?: return@withContext UpdateCheckResult.Error
+            if (isNewerVersion(latest.versionName, currentVersionName)) {
+                UpdateCheckResult.UpdateAvailable(latest)
+            } else {
+                UpdateCheckResult.UpToDate
             }
         } catch (_: Exception) {
             UpdateCheckResult.Error
@@ -142,6 +132,49 @@ object AppUpdateChecker {
             connection?.disconnect()
         }
     }
+
+    internal fun evaluateTestReleaseUpdate(
+        releases: List<ReleaseEntry>,
+        currentVersionName: String,
+    ): UpdateCheckResult {
+        val currentNum = extractTestNumber(currentVersionName) ?: 0
+        val bestTest = releases
+            .filter { it.isPrerelease }
+            .mapNotNull { release ->
+                extractTestNumber(release.tagName)?.let { num -> release to num }
+            }
+            .filter { it.second > currentNum }
+            .maxByOrNull { it.second }
+
+        if (bestTest != null) {
+            val (release, num) = bestTest
+            val asset = findTestApkAsset(release.assets)
+            val downloadUrl = asset?.takeIf { TEST_APK_REGEX.matches(it.name) }?.browser_download_url
+                ?: asset?.browser_download_url
+                ?: release.apkDownloadUrl
+            return UpdateCheckResult.UpdateAvailable(
+                AppUpdateInfo(
+                    versionName = "${num}TEST",
+                    tagName = release.tagName,
+                    releaseNotes = release.notes,
+                    htmlUrl = release.htmlUrl,
+                    apkDownloadUrl = downloadUrl,
+                ),
+            )
+        }
+
+        val latestPublicTag = releases
+            .filter { !it.isPrerelease }
+            .firstOrNull { parseNumericVersionParts(it.tagName).isNotEmpty() }
+            ?.tagName
+        return UpdateCheckResult.UpToDateTestBuild(
+            currentVersionName = currentVersionName.trim().trimStart('v', 'V'),
+            latestPublicTag = latestPublicTag,
+        )
+    }
+
+    internal fun isTestBuild(versionName: String): Boolean =
+        extractTestNumber(versionName) != null
 
     internal data class ReleaseEntry(
         val tagName: String,
@@ -226,10 +259,13 @@ object AppUpdateChecker {
                 result.add(Pair(name, url))
             }
         }
-        val asset = result.firstOrNull { it.first.contains("kazhdyy-v") && it.first.endsWith(".apk", ignoreCase = true) }
-        if (asset == null) return null
+        val preferred = result.firstOrNull { VERSIONED_APK_REGEX.matches(it.first) }
+            ?: result.firstOrNull { TEST_APK_REGEX.matches(it.first) }
+            ?: result.firstOrNull { it.first.contains("kazhdyy-v", ignoreCase = true) && it.first.endsWith(".apk", ignoreCase = true) }
+            ?: result.firstOrNull { it.first.endsWith(".apk", ignoreCase = true) }
+        val asset = preferred ?: return null
         // Extract version from tag_name like "v3" -> "3"
-        val versionName = tagName.replaceFirst("^v", "").replaceFirst("^V", "").trim()
+        val versionName = tagName.trimStart('v', 'V').trim()
         return AppUpdateInfo(
             versionName = versionName,
             tagName = tagName,
@@ -279,9 +315,10 @@ object AppUpdateChecker {
      * Extracts the numeric TEST version from a tag like `v1TEST` / `V10test` / `1TEST`,
      * or returns null if it isn't a Kazhdyy TEST prerelease tag.
      */
-    private fun extractTestNumber(version: String): Int? {
-        val m = TEST_TAG_REGEX.matchEntire(version.trim())
-            ?: TEST_TAG_REGEX.matchEntire("v$version")
+    internal fun extractTestNumber(version: String): Int? {
+        val cleaned = version.trim().substringBefore('-').substringBefore('+')
+        val m = TEST_TAG_REGEX.matchEntire(cleaned)
+            ?: TEST_TAG_REGEX.matchEntire("v$cleaned")
         return m?.groupValues?.get(1)?.toIntOrNull()
     }
 
@@ -482,7 +519,7 @@ object AppUpdateChecker {
                 best = num to validFile
             }
         }
-        return best?.let { it.first.toString() to it.second }
+        return best?.let { "${it.first}TEST" to it.second }
     }
 
     /**

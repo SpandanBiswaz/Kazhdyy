@@ -67,4 +67,63 @@ class AppUpdateCheckerTest {
         assertEquals("3.1", parsedV31?.versionName)
         assertEquals("https://example.com/kazhdyy-v3.1.apk", parsedV31?.apkDownloadUrl)
     }
+
+    @Test
+    fun isTestBuild_and_extractTestNumber_handleTestVersions() {
+        assertTrue(AppUpdateChecker.isTestBuild("1TEST"))
+        assertTrue(AppUpdateChecker.isTestBuild("v2TEST"))
+        assertTrue(AppUpdateChecker.isTestBuild("2TEST-debug"))
+        assertFalse(AppUpdateChecker.isTestBuild("3.2"))
+        assertFalse(AppUpdateChecker.isTestBuild("v3.2"))
+        assertEquals(2, AppUpdateChecker.extractTestNumber("2TEST"))
+        assertEquals(12, AppUpdateChecker.extractTestNumber("v12test"))
+        assertNull(AppUpdateChecker.extractTestNumber("3.2"))
+    }
+
+    @Test
+    fun evaluateTestReleaseUpdate_distinguishesTestFromPublicRelease() {
+        val json = """
+            [
+              {
+                "tag_name": "v2TEST",
+                "prerelease": true,
+                "html_url": "https://github.com/SpandanBiswaz/Kazhdyy/releases/tag/v2TEST",
+                "body": "Test v2",
+                "assets": [
+                  {
+                    "name": "kazhdyy-v2TEST.apk",
+                    "browser_download_url": "https://example.com/kazhdyy-v2TEST.apk"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v3.2",
+                "prerelease": false,
+                "html_url": "https://github.com/SpandanBiswaz/Kazhdyy/releases/tag/v3.2",
+                "body": "Public v3.2",
+                "assets": [
+                  {
+                    "name": "kazhdyy-v3.2.apk",
+                    "browser_download_url": "https://example.com/kazhdyy-v3.2.apk"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val releases = AppUpdateChecker.parseReleasesJson(json)
+        assertNotNull(releases)
+
+        val resultForV2 = AppUpdateChecker.evaluateTestReleaseUpdate(releases!!, "2TEST")
+        assertTrue(resultForV2 is UpdateCheckResult.UpToDateTestBuild)
+        val testStatus = resultForV2 as UpdateCheckResult.UpToDateTestBuild
+        assertEquals("2TEST", testStatus.currentVersionName)
+        assertEquals("v3.2", testStatus.latestPublicTag)
+
+        val resultForV1 = AppUpdateChecker.evaluateTestReleaseUpdate(releases, "1TEST")
+        assertTrue(resultForV1 is UpdateCheckResult.UpdateAvailable)
+        val update = (resultForV1 as UpdateCheckResult.UpdateAvailable).info
+        assertEquals("2TEST", update.versionName)
+        assertEquals("v2TEST", update.tagName)
+        assertEquals("https://example.com/kazhdyy-v2TEST.apk", update.apkDownloadUrl)
+    }
 }
