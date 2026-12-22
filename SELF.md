@@ -260,6 +260,22 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 
 ---
 
+## v3.5TEST macOS Update Card, Ember Glows & Torn-Paper Dividers (2026-12-22)
+### Changes Made
+1. **macOS-Style Non-Blocking Update Notification (`HomeScreen.kt`):** Replaced modal `UpdateAvailableDialog` (`AlertDialog`) with `UpdateNotificationCard` inside `AnimatedVisibility` (`Alignment.TopEnd`, `safeDrawingPadding().padding(16.dp)`, NO dim/blocking backdrop). Uses `slideInHorizontally(spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)) + fadeIn`, `#14171D` @ `96%` alpha, `340.dp` max width, `16.dp` radius, and `emberGlowBorder`. Keeps `Yes` (in-app `PackageInstaller.Session` + progress bar) and session-only `No`.
+2. **Zero-Dependency Markdown Release Notes (`HomeScreen.kt`):** Added `formatReleaseNotes(raw: String): AnnotatedString` + `appendInlineMarkdown(...)` handling headings (`#`/`##`/`###`), bullets (`- `/` * ` → `• `), `**bold**`, and `` `code` `` (`FontFamily.Monospace`, `#93C5FD`) inside a `verticalScroll` box capped at `heightIn(max = 220.dp)`.
+3. **Decimal TEST Version Parsing & Double-`v` Fix (`AppUpdateChecker.kt`, `AppUpdateCheckerTest.kt`, `HomeScreen.kt`):** Added `normalizeTag(...)` and `formatVersionLabel(...)` so labels never render `vv3TEST`. Updated `TEST_APK_REGEX` / `TEST_TAG_REGEX` to support dotted TEST versions (`v3.5TEST`, `v3.10TEST`) via `extractTestVersionParts(...)` and shared `compareVersionParts(...)` while keeping `extractTestNumber(...)` compatible. Added unit tests covering `3.5TEST`, `3.10test`, and `vv3TEST` normalization.
+4. **GPU-Only Micro-Animations & Ember Glow Borders (`HomeScreen.kt`):** Added lightweight `Modifier.emberGlowBorder(...)` using 3 `drawBehind` `drawRoundRect` gradient strokes (no blur shaders/RenderEffect). Added `0.97f` spring press scale + stronger glow on `SubjectBoardCard`, staggered entrance (`12.dp → 0.dp`, `35ms` stagger capped at 10), and springy `scaleIn(0.92f) + fadeIn` for `AboutFloatingCard`, `CreateBoardCard`, and `CollapsibleBoardsWidget`.
+5. **Procedural Torn-Paper Divider (`HomeScreen.kt`):** Added `TornPaperDivider(seedKey = board.id, ...)` drawing a deterministic `Path` edge with dark ridge and faint ember/amber top highlight between each card's preview canvas and metadata footer.
+6. **Invariants Preserved:** Did NOT touch inner whiteboard UI layout, `LazyPdfPageRenderer.kt` (`ARGB_8888`, `1080×1440`), `FloatingPdfWindow.kt`, `PdfInkOverlayView.kt`, empty-page cleanup on Back, public `README.md`, or `site/index.html`.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 6m 10s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 31s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v3.5TEST.apk`.
+
+---
+
 ## v3TEST Top Bar Clean-Up, Slide-Down Cards & December Quotes JSON (2026-12-22)
 ### Changes Made
 1. **Top Bar Clean-Up (`HomeScreen.kt`):** Removed `TopBarOverflowMenu` (3-dot button) and replaced `BrandLogoAndVersion()` with `BrandLogoAndBoardCount(boardCount)` so the top bar shows the live board count (`1 board` / `N boards`) beside the transparent `ic_kazhdyy_signature` logo. Kept `v3TEST` strictly inside `AboutFloatingCard`.

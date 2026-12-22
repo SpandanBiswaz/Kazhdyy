@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,7 +12,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -34,6 +39,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -42,7 +48,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,21 +101,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -126,6 +144,7 @@ import com.kazhdyy.whiteboard.update.AppUpdateChecker
 import com.kazhdyy.whiteboard.update.AppUpdateInfo
 import com.kazhdyy.whiteboard.update.UpdateCheckResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -151,10 +170,13 @@ private val CS_BORDER_STRONG = Color.White.copy(alpha = 0.14f)
 private val CS_EMBER = Color(0xFFFF5722)
 private val CS_AMBER = Color(0xFFF59E0B)
 private val CS_EMBER_SOFT = Color(0xFFFF8A50)
+private val CS_UPDATE_BG = Color(0xFF14171D)
 private val CS_TEXT = Color(0xFFF4F6FA)
 private val CS_TEXT_SOFT = Color(0xFFC4CCD9)
 private val CS_TEXT_MUTED = Color(0xFF838FA3)
 private val CS_ON_EMBER = Color(0xFFFFFFFF)
+private val CS_CODE_BLUE = Color(0xFF93C5FD)
+private val CS_HEADING_WHITE = Color(0xFFF8FAFC)
 
 private val SUBJECT_DOT_COLORS = listOf(
     Color(0xFF3B82F6), // Cobalt
@@ -173,7 +195,165 @@ private val OFFLINE_QUOTES = listOf(
     "One concept mastered today is one less worry in March." to "Kazhdyy",
 )
 
-private fun displayVersionLabel(): String = "v${BuildConfig.VERSION_NAME.substringBefore('-')}"
+private fun displayVersionLabel(): String =
+    AppUpdateChecker.formatVersionLabel(BuildConfig.VERSION_NAME.substringBefore('-'))
+
+/**
+ * Lightweight, zero-blur Comeback Season ember/flame glowing border drawn purely via
+ * Canvas strokes (`drawBehind`). Safe for 2–4 GB smartboards (< 100 MB RAM budget).
+ */
+private fun Modifier.emberGlowBorder(
+    cornerRadius: Dp = 16.dp,
+    borderAlpha: Float = 0.34f,
+    glowAlpha: Float = 0.14f,
+    strokeWidth: Dp = 1.dp,
+): Modifier = this.drawBehind {
+    val radiusPx = cornerRadius.toPx()
+    val strokePx = strokeWidth.toPx()
+    val gradient = Brush.linearGradient(
+        colors = listOf(
+            CS_EMBER.copy(alpha = borderAlpha),
+            CS_AMBER.copy(alpha = borderAlpha * 0.88f),
+            CS_EMBER.copy(alpha = borderAlpha * 0.72f),
+        ),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
+    )
+
+    if (glowAlpha > 0f) {
+        val outerExpand = 4.dp.toPx()
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    CS_EMBER.copy(alpha = glowAlpha * 0.45f),
+                    CS_AMBER.copy(alpha = glowAlpha * 0.35f),
+                ),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height),
+            ),
+            topLeft = Offset(-outerExpand, -outerExpand),
+            size = Size(size.width + outerExpand * 2f, size.height + outerExpand * 2f),
+            cornerRadius = CornerRadius(radiusPx + outerExpand, radiusPx + outerExpand),
+            style = Stroke(width = 3.dp.toPx()),
+        )
+        val innerExpand = 1.8.dp.toPx()
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    CS_EMBER.copy(alpha = glowAlpha * 0.85f),
+                    CS_AMBER.copy(alpha = glowAlpha * 0.70f),
+                ),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height),
+            ),
+            topLeft = Offset(-innerExpand, -innerExpand),
+            size = Size(size.width + innerExpand * 2f, size.height + innerExpand * 2f),
+            cornerRadius = CornerRadius(radiusPx + innerExpand, radiusPx + innerExpand),
+            style = Stroke(width = 1.8.dp.toPx()),
+        )
+    }
+
+    drawRoundRect(
+        brush = gradient,
+        topLeft = Offset(strokePx / 2f, strokePx / 2f),
+        size = Size(
+            (size.width - strokePx).coerceAtLeast(0f),
+            (size.height - strokePx).coerceAtLeast(0f),
+        ),
+        cornerRadius = CornerRadius(radiusPx, radiusPx),
+        style = Stroke(width = strokePx),
+    )
+}
+
+/**
+ * Lightweight, zero-dependency Markdown renderer for GitHub release notes.
+ * Strips raw `###`, `##`, `**`, and backticks while preserving clean visual hierarchy.
+ */
+private fun formatReleaseNotes(raw: String): AnnotatedString {
+    val lines = raw.replace("\r\n", "\n").split('\n')
+    val headingStyle = SpanStyle(
+        color = CS_HEADING_WHITE,
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.5.sp,
+    )
+    val boldStyle = SpanStyle(
+        color = CS_HEADING_WHITE,
+        fontWeight = FontWeight.Bold,
+    )
+    val codeStyle = SpanStyle(
+        fontFamily = FontFamily.Monospace,
+        color = CS_CODE_BLUE,
+        background = Color(0xFF1E293B).copy(alpha = 0.72f),
+    )
+    val bulletStyle = SpanStyle(
+        color = CS_AMBER,
+        fontWeight = FontWeight.Bold,
+    )
+
+    return buildAnnotatedString {
+        var wroteAny = false
+        for (rawLine in lines) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) {
+                if (wroteAny) append('\n')
+                continue
+            }
+            if (wroteAny) append('\n')
+            wroteAny = true
+
+            when {
+                trimmed.startsWith("###") || trimmed.startsWith("##") || trimmed.startsWith("# ") -> {
+                    val headingText = trimmed.trimStart('#').trim()
+                    val start = length
+                    appendInlineMarkdown(headingText, boldStyle, codeStyle)
+                    addStyle(headingStyle, start, length)
+                }
+                trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
+                    val bulletContent = trimmed.substring(2).trim()
+                    val bStart = length
+                    append("• ")
+                    addStyle(bulletStyle, bStart, length)
+                    appendInlineMarkdown(bulletContent, boldStyle, codeStyle)
+                }
+                else -> {
+                    appendInlineMarkdown(trimmed, boldStyle, codeStyle)
+                }
+            }
+        }
+    }
+}
+
+private fun AnnotatedString.Builder.appendInlineMarkdown(
+    text: String,
+    boldStyle: SpanStyle,
+    codeStyle: SpanStyle,
+) {
+    var i = 0
+    while (i < text.length) {
+        if (text.startsWith("**", i)) {
+            val end = text.indexOf("**", i + 2)
+            if (end > i + 2) {
+                val start = length
+                append(text.substring(i + 2, end))
+                addStyle(boldStyle, start, length)
+                i = end + 2
+                continue
+            }
+        }
+        if (text[i] == '`') {
+            val end = text.indexOf('`', i + 1)
+            if (end > i + 1) {
+                val start = length
+                append(text.substring(i + 1, end))
+                addStyle(codeStyle, start, length)
+                i = end + 1
+                continue
+            }
+        }
+        append(text[i])
+        i++
+    }
+}
 
 /**
  * Kazhdyy Home Screen — Comeback Season edition.
@@ -384,13 +564,14 @@ fun HomeScreen(
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
                                     modifier = Modifier.fillMaxSize(),
                                 ) {
-                                    items(
+                                    itemsIndexed(
                                         items = visibleBoards,
-                                        key = { it.id },
-                                    ) { board ->
+                                        key = { _, item -> item.id },
+                                    ) { index, board ->
                                         SubjectBoardCard(
                                             board = board,
                                             previewStrokes = uiState.previewStrokesByBoardId[board.id].orEmpty(),
+                                            entranceIndex = index,
                                             onOpen = { onOpenBoard(board.id) },
                                             onToggleStar = { onToggleStarred(board.id, board.isStarred) },
                                             onRename = { renameTarget = board },
@@ -452,8 +633,22 @@ fun HomeScreen(
         }
         AnimatedVisibility(
             visible = showCreateDialog,
-            enter = slideInVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 2 } + fadeIn(tween(180)),
-            exit = slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(150)),
+            enter = scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) + slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = 0.80f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) { -it / 5 } + fadeIn(tween(180)),
+            exit = scaleOut(
+                targetScale = 0.94f,
+                animationSpec = tween(140, easing = FastOutSlowInEasing),
+            ) + slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { -it / 6 } + fadeOut(tween(140)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .safeDrawingPadding()
@@ -486,8 +681,22 @@ fun HomeScreen(
         }
         AnimatedVisibility(
             visible = showAboutDialog,
-            enter = slideInVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 2 } + fadeIn(tween(180)),
-            exit = slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(150)),
+            enter = scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) + slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = 0.80f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) { -it / 5 } + fadeIn(tween(180)),
+            exit = scaleOut(
+                targetScale = 0.94f,
+                animationSpec = tween(140, easing = FastOutSlowInEasing),
+            ) + slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { -it / 6 } + fadeOut(tween(140)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .safeDrawingPadding()
@@ -524,19 +733,45 @@ fun HomeScreen(
             )
         }
 
+        // ── macOS-Style Non-Blocking Right-Side Update Notification ──
         val activeUpdatePrompt = manualUpdateInfo ?: availableUpdate
-        activeUpdatePrompt?.let { update ->
-            UpdateAvailableDialog(
-                update = update,
-                onConfirm = {
-                    manualUpdateInfo = null
-                    onAcceptUpdate(update)
-                },
-                onDismiss = {
-                    manualUpdateInfo = null
-                    onDismissUpdate()
-                },
-            )
+        var lastUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+        if (activeUpdatePrompt != null) {
+            lastUpdateInfo = activeUpdatePrompt
+        }
+        AnimatedVisibility(
+            visible = activeUpdatePrompt != null && !showAboutDialog,
+            enter = slideInHorizontally(
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) { fullWidth -> fullWidth + 48 } + fadeIn(tween(180)),
+            exit = slideOutHorizontally(
+                animationSpec = spring(
+                    dampingRatio = 0.85f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) { fullWidth -> fullWidth + 48 } + fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .safeDrawingPadding()
+                .padding(16.dp),
+        ) {
+            val update = activeUpdatePrompt ?: lastUpdateInfo
+            if (update != null) {
+                UpdateNotificationCard(
+                    update = update,
+                    onConfirm = {
+                        manualUpdateInfo = null
+                        onAcceptUpdate(update)
+                    },
+                    onDismiss = {
+                        manualUpdateInfo = null
+                        onDismissUpdate()
+                    },
+                )
+            }
         }
     }
 }
@@ -762,9 +997,14 @@ private fun ComebackTopBar(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = CS_SURFACE.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, CS_BORDER_STRONG),
-        modifier = Modifier.fillMaxWidth(),
+        color = CS_SURFACE.copy(alpha = 0.92f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .emberGlowBorder(
+                cornerRadius = 16.dp,
+                borderAlpha = 0.36f,
+                glowAlpha = 0.14f,
+            ),
     ) {
         if (isWide) {
             Row(
@@ -874,8 +1114,13 @@ private fun SearchBarField(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = CS_SURFACE_INSET,
-        border = BorderStroke(1.dp, CS_BORDER),
-        modifier = modifier.height(40.dp),
+        modifier = modifier
+            .height(40.dp)
+            .emberGlowBorder(
+                cornerRadius = 10.dp,
+                borderAlpha = if (query.isNotEmpty()) 0.55f else 0.24f,
+                glowAlpha = if (query.isNotEmpty()) 0.16f else 0.07f,
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -1061,10 +1306,21 @@ private fun ComebackFilterRow(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = bg,
-                    border = BorderStroke(1.dp, borderColor),
+                    border = if (active) null else BorderStroke(1.dp, borderColor),
                     modifier = Modifier
                         .wrapContentWidth()
                         .height(34.dp)
+                        .then(
+                            if (active) {
+                                Modifier.emberGlowBorder(
+                                    cornerRadius = 999.dp,
+                                    borderAlpha = 0.85f,
+                                    glowAlpha = 0.22f,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clip(RoundedCornerShape(999.dp))
                         .clickable { onFilterSelected(filter) },
                 ) {
@@ -1108,6 +1364,7 @@ private fun ComebackFilterRow(
 private fun SubjectBoardCard(
     board: BoardSummary,
     previewStrokes: List<StrokeData>,
+    entranceIndex: Int = 0,
     onOpen: () -> Unit,
     onToggleStar: () -> Unit,
     onRename: () -> Unit,
@@ -1117,13 +1374,33 @@ private fun SubjectBoardCard(
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.98f else 1f,
+        targetValue = if (isPressed) 0.97f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
+            dampingRatio = 0.72f,
             stiffness = Spring.StiffnessMedium,
         ),
         label = "boardCardScale",
     )
+    val glowStrength by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = tween(140),
+        label = "boardCardGlow",
+    )
+
+    // Staggered GPU-only entrance (fade + 12.dp upward float, ~35ms stagger capped at 10 cards).
+    val density = LocalDensity.current
+    val initialOffsetPx = with(density) { 12.dp.toPx() }
+    val entranceProgress = remember(board.id) { Animatable(0f) }
+    LaunchedEffect(board.id) {
+        delay((entranceIndex.coerceAtMost(10) * 35L))
+        entranceProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.84f,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        )
+    }
 
     val dotColor = if (board.title.equals(DEFAULT_BOARD_TITLE, ignoreCase = true)) {
         Color(0xFF64748B)
@@ -1133,17 +1410,21 @@ private fun SubjectBoardCard(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = CS_SURFACE.copy(alpha = 0.92f),
-        border = BorderStroke(
-            1.dp,
-            if (isPressed) CS_EMBER.copy(alpha = 0.65f) else CS_BORDER,
-        ),
+        color = CS_SURFACE.copy(alpha = 0.94f),
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
+                val p = entranceProgress.value
+                alpha = p.coerceIn(0f, 1f)
+                translationY = (1f - p) * initialOffsetPx
                 scaleX = scale
                 scaleY = scale
             }
+            .emberGlowBorder(
+                cornerRadius = 16.dp,
+                borderAlpha = 0.28f + glowStrength * 0.57f,
+                glowAlpha = 0.10f + glowStrength * 0.22f,
+            )
             .clip(RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interaction,
@@ -1209,9 +1490,16 @@ private fun SubjectBoardCard(
                 }
             }
 
-            HorizontalDivider(thickness = 1.dp, color = CS_BORDER)
+            TornPaperDivider(
+                seedKey = board.id,
+                topColor = CS_SURFACE_INSET,
+                bottomColor = CS_SURFACE.copy(alpha = 0.94f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp),
+            )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Row(
                 modifier = Modifier
@@ -1324,6 +1612,84 @@ private fun SubjectBoardCard(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// PROCEDURAL TORN-PAPER DIVIDER (seeded per board id, zero bitmap overhead)
+// ════════════════════════════════════════════════════════════════════════════
+
+@Composable
+private fun TornPaperDivider(
+    seedKey: String,
+    topColor: Color,
+    bottomColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val points = remember(seedKey) {
+        val rng = Random(seedKey.hashCode().toLong() xor 0x5A3C91L)
+        val segments = 34
+        List(segments + 1) { idx ->
+            val xNorm = idx.toFloat() / segments.toFloat()
+            val yNorm = when {
+                idx == 0 || idx == segments -> 0.50f
+                idx % 3 == 0 -> 0.18f + rng.nextFloat() * 0.24f
+                idx % 2 == 0 -> 0.52f + rng.nextFloat() * 0.34f
+                else -> 0.30f + rng.nextFloat() * 0.42f
+            }
+            xNorm to yNorm
+        }
+    }
+    val tearPath = remember { Path() }
+    val fillPath = remember { Path() }
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        // Upper inset backing
+        drawRect(color = topColor)
+
+        tearPath.reset()
+        fillPath.reset()
+        points.forEachIndexed { idx, (xn, yn) ->
+            val px = xn * w
+            val py = yn * h
+            if (idx == 0) {
+                tearPath.moveTo(px, py)
+                fillPath.moveTo(px, py)
+            } else {
+                tearPath.lineTo(px, py)
+                fillPath.lineTo(px, py)
+            }
+        }
+        fillPath.lineTo(w, h + 1f)
+        fillPath.lineTo(0f, h + 1f)
+        fillPath.close()
+
+        // Lower card surface fills cleanly up to the torn edge
+        drawPath(path = fillPath, color = bottomColor)
+
+        // Subtle dark tear ridge beneath the paper edge
+        drawPath(
+            path = tearPath,
+            color = Color.Black.copy(alpha = 0.55f),
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        // Faint theme-matching ember/amber highlight along the torn crest
+        drawPath(
+            path = tearPath,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    CS_EMBER.copy(alpha = 0.42f),
+                    CS_AMBER.copy(alpha = 0.50f),
+                    Color.White.copy(alpha = 0.22f),
+                    CS_EMBER.copy(alpha = 0.38f),
+                ),
+            ),
+            style = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // FLOATING COLLAPSIBLE BOTTOM-RIGHT POP-UP CARD (Google Drive style)
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -1341,12 +1707,23 @@ private fun CollapsibleBoardsWidget(
         targetState = expanded,
         transitionSpec = {
             if (targetState) {
-                (slideInVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } +
-                    fadeIn(tween(180))) togetherWith fadeOut(tween(120))
+                (scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = spring(
+                        dampingRatio = 0.78f,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                ) + fadeIn(tween(180))) togetherWith
+                    (scaleOut(targetScale = 0.95f, animationSpec = tween(120)) + fadeOut(tween(120)))
             } else {
-                fadeIn(tween(150)) togetherWith
-                    (slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } +
-                        fadeOut(tween(150)))
+                (scaleIn(
+                    initialScale = 0.94f,
+                    animationSpec = spring(
+                        dampingRatio = 0.80f,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                ) + fadeIn(tween(150))) togetherWith
+                    (scaleOut(targetScale = 0.92f, animationSpec = tween(140)) + fadeOut(tween(140)))
             }
         },
         label = "floatingBoardsWidget",
@@ -1356,12 +1733,16 @@ private fun CollapsibleBoardsWidget(
             // Minimized compact pill (default) — never blocks cards underneath
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = CS_SURFACE.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.65f)),
+                color = CS_SURFACE.copy(alpha = 0.95f),
                 shadowElevation = 6.dp,
                 modifier = Modifier
                     .wrapContentWidth()
                     .height(40.dp)
+                    .emberGlowBorder(
+                        cornerRadius = 999.dp,
+                        borderAlpha = 0.72f,
+                        glowAlpha = 0.22f,
+                    )
                     .clip(RoundedCornerShape(999.dp))
                     .clickable(onClick = onToggleExpanded),
             ) {
@@ -1398,9 +1779,14 @@ private fun CollapsibleBoardsWidget(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = CS_SURFACE.copy(alpha = 0.96f),
-                border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.50f)),
                 shadowElevation = 10.dp,
-                modifier = Modifier.width(300.dp),
+                modifier = Modifier
+                    .width(300.dp)
+                    .emberGlowBorder(
+                        cornerRadius = 16.dp,
+                        borderAlpha = 0.60f,
+                        glowAlpha = 0.20f,
+                    ),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // Header row
@@ -1623,7 +2009,7 @@ private fun ComebackEmptyState(
 // ════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun UpdateAvailableDialog(
+private fun UpdateNotificationCard(
     update: AppUpdateInfo,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -1632,10 +2018,9 @@ private fun UpdateAvailableDialog(
     val scope = rememberCoroutineScope()
     val notesScroll = rememberScrollState()
     val currentLabel = displayVersionLabel()
-    val targetLabel = if (update.versionName.startsWith("v", ignoreCase = true)) {
-        update.versionName
-    } else {
-        "v${update.versionName}"
+    val targetLabel = AppUpdateChecker.formatVersionLabel(update.versionName)
+    val formattedNotes = remember(update.releaseNotes) {
+        formatReleaseNotes(update.releaseNotes)
     }
 
     var cachedApk by remember(update.versionName) {
@@ -1645,39 +2030,86 @@ private fun UpdateAvailableDialog(
     var downloadProgress by remember(update.versionName) { mutableIntStateOf(0) }
     var downloadError by remember(update.versionName) { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = { if (!isDownloading) onDismiss() },
-        containerColor = CS_SURFACE,
+    Surface(
         shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.border(
-            width = 1.dp,
-            color = CS_BORDER_STRONG,
-            shape = RoundedCornerShape(16.dp),
-        ),
-        title = {
-            Text(
-                text = "New Update Found ($targetLabel)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = CS_TEXT,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        color = CS_UPDATE_BG.copy(alpha = 0.96f),
+        shadowElevation = 14.dp,
+        modifier = Modifier
+            .widthIn(min = 280.dp, max = 340.dp)
+            .fillMaxWidth()
+            .emberGlowBorder(
+                cornerRadius = 16.dp,
+                borderAlpha = 0.64f,
+                glowAlpha = 0.24f,
+            ),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Compact macOS-style notification header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CS_SURFACE_ELEVATED.copy(alpha = 0.78f))
+                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_about_ring),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "New Update Found",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CS_HEADING_WHITE,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "$currentLabel  →  $targetLabel",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CS_AMBER,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                if (!isDownloading) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss update notification",
+                            tint = CS_TEXT_MUTED,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 1.dp, color = CS_BORDER)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = if (cachedApk != null) {
                         "Kazhdyy $targetLabel is downloaded and ready to install."
                     } else {
                         "Do you want to update to Kazhdyy $targetLabel?"
                     },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = CS_TEXT_SOFT,
                 )
-                Text(
-                    text = "Current: $currentLabel  →  Latest: $targetLabel",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = CS_AMBER,
-                )
+
                 if (update.releaseNotes.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -1685,11 +2117,14 @@ private fun UpdateAvailableDialog(
                         border = BorderStroke(1.dp, CS_BORDER),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(140.dp),
+                            .heightIn(max = 220.dp),
                     ) {
                         Text(
-                            text = update.releaseNotes,
-                            style = MaterialTheme.typography.bodySmall,
+                            text = formattedNotes,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.5.sp,
+                            ),
                             color = CS_TEXT_SOFT,
                             modifier = Modifier
                                 .verticalScroll(notesScroll)
@@ -1697,6 +2132,7 @@ private fun UpdateAvailableDialog(
                         )
                     }
                 }
+
                 if (isDownloading) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         LinearProgressIndicator(
@@ -1715,6 +2151,7 @@ private fun UpdateAvailableDialog(
                         )
                     }
                 }
+
                 downloadError?.let { err ->
                     Text(
                         text = err,
@@ -1722,71 +2159,78 @@ private fun UpdateAvailableDialog(
                         color = Color(0xFFFCA5A5),
                     )
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isDownloading,
-                onClick = {
-                    val existing = cachedApk
-                    if (existing != null && existing.exists()) {
-                        downloadError = null
-                        scope.launch {
-                            AppUpdateChecker.installWithPackageInstaller(
-                                context = context,
-                                apkFile = existing,
-                                onError = { err -> downloadError = err },
-                            )
-                        }
-                        return@Button
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        enabled = !isDownloading,
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text("No", color = CS_TEXT_MUTED, fontSize = 13.sp)
                     }
-                    isDownloading = true
-                    downloadProgress = 0
-                    downloadError = null
-                    scope.launch {
-                        val file = AppUpdateChecker.downloadApkWithProgress(
-                            context = context,
-                            update = update,
-                            onProgress = { progress -> downloadProgress = progress.percent },
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Button(
+                        enabled = !isDownloading,
+                        onClick = {
+                            val existing = cachedApk
+                            if (existing != null && existing.exists()) {
+                                downloadError = null
+                                scope.launch {
+                                    AppUpdateChecker.installWithPackageInstaller(
+                                        context = context,
+                                        apkFile = existing,
+                                        onError = { err -> downloadError = err },
+                                    )
+                                }
+                                return@Button
+                            }
+                            isDownloading = true
+                            downloadProgress = 0
+                            downloadError = null
+                            scope.launch {
+                                val file = AppUpdateChecker.downloadApkWithProgress(
+                                    context = context,
+                                    update = update,
+                                    onProgress = { progress -> downloadProgress = progress.percent },
+                                )
+                                isDownloading = false
+                                if (file != null) {
+                                    cachedApk = file
+                                    AppUpdateChecker.installWithPackageInstaller(
+                                        context = context,
+                                        apkFile = file,
+                                        onError = { err -> downloadError = err },
+                                    )
+                                } else {
+                                    downloadError = "Download failed. Check your connection and try again."
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CS_EMBER,
+                            contentColor = CS_ON_EMBER,
+                        ),
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = when {
+                                isDownloading -> "$downloadProgress%"
+                                cachedApk != null -> "Install Now"
+                                else -> "Yes"
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        isDownloading = false
-                        if (file != null) {
-                            cachedApk = file
-                            AppUpdateChecker.installWithPackageInstaller(
-                                context = context,
-                                apkFile = file,
-                                onError = { err -> downloadError = err },
-                            )
-                        } else {
-                            downloadError = "Download failed. Check your connection and try again."
-                        }
                     }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CS_EMBER,
-                    contentColor = CS_ON_EMBER,
-                ),
-                shape = RoundedCornerShape(8.dp),
-            ) {
-                Text(
-                    text = when {
-                        isDownloading -> "$downloadProgress%"
-                        cachedApk != null -> "Install Now"
-                        else -> "Yes"
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                )
+                }
             }
-        },
-        dismissButton = {
-            TextButton(
-                enabled = !isDownloading,
-                onClick = onDismiss,
-            ) {
-                Text("No", color = CS_TEXT_MUTED)
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -1818,11 +2262,15 @@ private fun AboutFloatingCard(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = CS_SURFACE.copy(alpha = 0.98f),
-        border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.52f)),
         shadowElevation = 14.dp,
         modifier = Modifier
             .widthIn(min = 290.dp, max = 350.dp)
             .fillMaxWidth()
+            .emberGlowBorder(
+                cornerRadius = 18.dp,
+                borderAlpha = 0.62f,
+                glowAlpha = 0.22f,
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1939,7 +2387,7 @@ private fun AboutFloatingCard(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         readyCachedUpdate?.let { (cachedVer, cachedFile) ->
-                            val cachedLabel = if (cachedVer.startsWith("v", ignoreCase = true)) cachedVer else "v$cachedVer"
+                            val cachedLabel = AppUpdateChecker.formatVersionLabel(cachedVer)
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = CS_SURFACE_ELEVATED,
@@ -2009,10 +2457,10 @@ private fun AboutFloatingCard(
                                                 isChecking = false
                                                 statusTone = 1
                                                 val publicNote = result.latestPublicTag
-                                                    ?.let { "\nLatest public release: $it" }
+                                                    ?.let { "\nLatest public release: ${AppUpdateChecker.formatVersionLabel(it)}" }
                                                     .orEmpty()
                                                 statusMessage =
-                                                    "Test build v${result.currentVersionName} — no newer test prerelease found.$publicNote"
+                                                    "Test build ${AppUpdateChecker.formatVersionLabel(result.currentVersionName)} — no newer test prerelease found.$publicNote"
                                             }
                                             UpdateCheckResult.UpToDate -> {
                                                 isChecking = false
@@ -2079,11 +2527,15 @@ private fun CreateBoardCard(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = CS_SURFACE.copy(alpha = 0.98f),
-        border = BorderStroke(1.dp, CS_EMBER.copy(alpha = 0.52f)),
         shadowElevation = 14.dp,
         modifier = Modifier
             .widthIn(min = 300.dp, max = 420.dp)
             .fillMaxWidth()
+            .emberGlowBorder(
+                cornerRadius = 18.dp,
+                borderAlpha = 0.62f,
+                glowAlpha = 0.22f,
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

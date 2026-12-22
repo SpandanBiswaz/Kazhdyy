@@ -58,12 +58,12 @@ object AppUpdateChecker {
         "https://api.github.com/repos/SpandanBiswaz/Kazhdyy/releases?per_page=15"
     private val VERSIONED_APK_REGEX =
         Regex("""^kazhdyy-v\d+(\.\d+)*\.apk$""", RegexOption.IGNORE_CASE)
-    /** Matches Kazhdyy TEST prerelease assets such as `kazhdyy-v1TEST.apk` (case-insensitive). */
+    /** Matches Kazhdyy TEST prerelease assets such as `kazhdyy-v1TEST.apk` or `kazhdyy-v3.5TEST.apk`. */
     private val TEST_APK_REGEX =
-        Regex("""^kazhdyy-v\d+TEST\.apk$""", RegexOption.IGNORE_CASE)
-    /** Matches TEST tags such as `v1TEST` / `V10test`, capturing the numeric version. */
+        Regex("""^kazhdyy-v\d+(?:\.\d+)*TEST\.apk$""", RegexOption.IGNORE_CASE)
+    /** Matches TEST tags such as `v1TEST`, `v3.5TEST`, or `V10test`, capturing the numeric version. */
     private val TEST_TAG_REGEX =
-        Regex("""^v(\d+)TEST$""", RegexOption.IGNORE_CASE)
+        Regex("""^v(\d+(?:\.\d+)*)TEST$""", RegexOption.IGNORE_CASE)
     private val VERSION_EXTRACT_REGEX =
         Regex("""^kazhdyy-v(\d+(?:\.\d+)*)\.apk$""", RegexOption.IGNORE_CASE)
     private const val UPDATES_SUBDIR = "updates"
@@ -137,25 +137,26 @@ object AppUpdateChecker {
         releases: List<ReleaseEntry>,
         currentVersionName: String,
     ): UpdateCheckResult {
-        val currentNum = extractTestNumber(currentVersionName) ?: 0
+        val currentParts = extractTestVersionParts(currentVersionName) ?: listOf(0)
         val bestTest = releases
             .filter { it.isPrerelease }
             .mapNotNull { release ->
-                extractTestNumber(release.tagName)?.let { num -> release to num }
+                extractTestVersionParts(release.tagName)?.let { parts -> release to parts }
             }
-            .filter { it.second > currentNum }
-            .maxByOrNull { it.second }
+            .filter { compareVersionParts(it.second, currentParts) > 0 }
+            .maxWithOrNull { a, b -> compareVersionParts(a.second, b.second) }
 
         if (bestTest != null) {
-            val (release, num) = bestTest
+            val (release, parts) = bestTest
+            val cleanVersion = "${parts.joinToString(".")}TEST"
             val asset = findTestApkAsset(release.assets)
             val downloadUrl = asset?.takeIf { TEST_APK_REGEX.matches(it.name) }?.browser_download_url
                 ?: asset?.browser_download_url
                 ?: release.apkDownloadUrl
             return UpdateCheckResult.UpdateAvailable(
                 AppUpdateInfo(
-                    versionName = "${num}TEST",
-                    tagName = release.tagName,
+                    versionName = cleanVersion,
+                    tagName = "v$cleanVersion",
                     releaseNotes = release.notes,
                     htmlUrl = release.htmlUrl,
                     apkDownloadUrl = downloadUrl,
@@ -167,14 +168,24 @@ object AppUpdateChecker {
             .filter { !it.isPrerelease }
             .firstOrNull { parseNumericVersionParts(it.tagName).isNotEmpty() }
             ?.tagName
+            ?.let { "v${normalizeTag(it)}" }
         return UpdateCheckResult.UpToDateTestBuild(
-            currentVersionName = currentVersionName.trim().trimStart('v', 'V'),
+            currentVersionName = normalizeTag(currentVersionName.substringBefore('-').substringBefore('+')),
             latestPublicTag = latestPublicTag,
         )
     }
 
+    /** Strips any number of leading `v`/`V` characters and trims whitespace (prevents `vv3TEST`). */
+    fun normalizeTag(raw: String): String = raw.trim().trimStart('v', 'V').trim()
+
+    /** Formats any tag/version consistently with exactly one leading lowercase `v`. */
+    fun formatVersionLabel(raw: String): String {
+        val clean = normalizeTag(raw)
+        return if (clean.isEmpty()) "" else "v$clean"
+    }
+
     internal fun isTestBuild(versionName: String): Boolean =
-        extractTestNumber(versionName) != null
+        extractTestVersionParts(versionName) != null
 
     internal data class ReleaseEntry(
         val tagName: String,
@@ -264,11 +275,11 @@ object AppUpdateChecker {
             ?: result.firstOrNull { it.first.contains("kazhdyy-v", ignoreCase = true) && it.first.endsWith(".apk", ignoreCase = true) }
             ?: result.firstOrNull { it.first.endsWith(".apk", ignoreCase = true) }
         val asset = preferred ?: return null
-        // Extract version from tag_name like "v3" -> "3"
-        val versionName = tagName.trimStart('v', 'V').trim()
+        // Extract version from tag_name like "v3" -> "3", avoiding any duplicate leading "v".
+        val versionName = normalizeTag(tagName)
         return AppUpdateInfo(
             versionName = versionName,
-            tagName = tagName,
+            tagName = "v$versionName",
             releaseNotes = obj.optString("body", ""),
             htmlUrl = obj.optString("html_url", ""),
             apkDownloadUrl = asset.second
@@ -291,14 +302,17 @@ object AppUpdateChecker {
         val latestParts = parseNumericVersionParts(latest)
         val currentParts = parseNumericVersionParts(current)
         if (latestParts.isEmpty() || currentParts.isEmpty()) return false
+        return compareVersionParts(latestParts, currentParts) > 0
+    }
 
-        val count = maxOf(latestParts.size, currentParts.size, 3)
+    private fun compareVersionParts(a: List<Int>, b: List<Int>): Int {
+        val count = maxOf(a.size, b.size, 3)
         for (i in 0 until count) {
-            val l = latestParts.getOrElse(i) { 0 }
-            val c = currentParts.getOrElse(i) { 0 }
-            if (l != c) return l > c
+            val l = a.getOrElse(i) { 0 }
+            val c = b.getOrElse(i) { 0 }
+            if (l != c) return l.compareTo(c)
         }
-        return false
+        return 0
     }
 
     private fun parseNumericVersionParts(version: String): List<Int> {
@@ -312,15 +326,22 @@ object AppUpdateChecker {
     }
 
     /**
-     * Extracts the numeric TEST version from a tag like `v1TEST` / `V10test` / `1TEST`,
+     * Extracts numeric segments from a Kazhdyy TEST prerelease tag such as
+     * `v1TEST` (`[1]`), `v3.5TEST` (`[3, 5]`), or `V10test` (`[10]`).
+     */
+    internal fun extractTestVersionParts(version: String): List<Int>? {
+        val cleaned = normalizeTag(version.substringBefore('-').substringBefore('+'))
+        val m = TEST_TAG_REGEX.matchEntire("v$cleaned") ?: return null
+        val parts = m.groupValues[1].split('.').mapNotNull { it.toIntOrNull() }
+        return parts.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Extracts the primary numeric TEST version from a tag like `v1TEST` / `V10test` / `1TEST`,
      * or returns null if it isn't a Kazhdyy TEST prerelease tag.
      */
-    internal fun extractTestNumber(version: String): Int? {
-        val cleaned = version.trim().substringBefore('-').substringBefore('+')
-        val m = TEST_TAG_REGEX.matchEntire(cleaned)
-            ?: TEST_TAG_REGEX.matchEntire("v$cleaned")
-        return m?.groupValues?.get(1)?.toIntOrNull()
-    }
+    internal fun extractTestNumber(version: String): Int? =
+        extractTestVersionParts(version)?.firstOrNull()
 
     private fun updatesDir(context: Context): File =
         File(context.filesDir, UPDATES_SUBDIR)
@@ -498,8 +519,8 @@ object AppUpdateChecker {
     }
 
     /**
-     * Finds the newest valid cached `kazhdyy-vXTEST.apk` file newer than [currentVersionName].
-     * Used by the About dialog to show "Ready to restart (vXTEST)" for test builds.
+     * Finds the newest valid cached `kazhdyy-vXTEST.apk` (or `kazhdyy-vX.YTEST.apk`) file
+     * newer than [currentVersionName]. Used by the About dialog to show "Ready to restart (vX.YTEST)".
      */
     fun findCachedNewerTestApk(
         context: Context,
@@ -507,19 +528,20 @@ object AppUpdateChecker {
     ): Pair<String, File>? {
         val dir = updatesDir(context)
         if (!dir.exists()) return null
-        val currentNum = extractTestNumber(currentVersionName) ?: 0
-        var best: Pair<Int, File>? = null
+        val currentParts = extractTestVersionParts(currentVersionName) ?: listOf(0)
+        var best: Pair<List<Int>, File>? = null
         dir.listFiles()?.forEach { file ->
             if (!TEST_APK_REGEX.matches(file.name)) return@forEach
-            val num = extractTestNumber(file.name.removePrefix("kazhdyy-v").removeSuffix(".apk"))
-                ?: return@forEach
-            if (num <= currentNum) return@forEach
-            val validFile = getCachedUpdateApk(context, "v${num}TEST") ?: return@forEach
-            if (best == null || num > best!!.first) {
-                best = num to validFile
+            val verStr = file.name.removePrefix("kazhdyy-v").removeSuffix(".apk")
+            val parts = extractTestVersionParts(verStr) ?: return@forEach
+            if (compareVersionParts(parts, currentParts) <= 0) return@forEach
+            val cleanVer = "${parts.joinToString(".")}TEST"
+            val validFile = getCachedUpdateApk(context, cleanVer) ?: return@forEach
+            if (best == null || compareVersionParts(parts, best!!.first) > 0) {
+                best = parts to validFile
             }
         }
-        return best?.let { "${it.first}TEST" to it.second }
+        return best?.let { "${it.first.joinToString(".")}TEST" to it.second }
     }
 
     /**

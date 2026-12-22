@@ -126,4 +126,57 @@ class AppUpdateCheckerTest {
         assertEquals("v2TEST", update.tagName)
         assertEquals("https://example.com/kazhdyy-v2TEST.apk", update.apkDownloadUrl)
     }
+
+    @Test
+    fun decimalTestVersions_and_versionLabelNormalization_workProperly() {
+        assertTrue(AppUpdateChecker.isTestBuild("3.5TEST"))
+        assertTrue(AppUpdateChecker.isTestBuild("v3.5TEST"))
+        assertTrue(AppUpdateChecker.isTestBuild("3.5TEST-debug"))
+        assertEquals(listOf(3, 5), AppUpdateChecker.extractTestVersionParts("v3.5TEST"))
+        assertEquals(listOf(3, 10), AppUpdateChecker.extractTestVersionParts("3.10test"))
+
+        assertEquals("v3TEST", AppUpdateChecker.formatVersionLabel("vv3TEST"))
+        assertEquals("v3.5TEST", AppUpdateChecker.formatVersionLabel("V3.5TEST"))
+        assertEquals("v3.5TEST", AppUpdateChecker.formatVersionLabel("3.5TEST"))
+
+        val json = """
+            [
+              {
+                "tag_name": "v3TEST",
+                "prerelease": true,
+                "html_url": "https://github.com/SpandanBiswaz/Kazhdyy/releases/tag/v3TEST",
+                "body": "Test v3",
+                "assets": [
+                  {
+                    "name": "kazhdyy-v3TEST.apk",
+                    "browser_download_url": "https://example.com/kazhdyy-v3TEST.apk"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v3.5TEST",
+                "prerelease": true,
+                "html_url": "https://github.com/SpandanBiswaz/Kazhdyy/releases/tag/v3.5TEST",
+                "body": "Test v3.5",
+                "assets": [
+                  {
+                    "name": "kazhdyy-v3.5TEST.apk",
+                    "browser_download_url": "https://example.com/kazhdyy-v3.5TEST.apk"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val releases = AppUpdateChecker.parseReleasesJson(json)!!
+        val forV3 = AppUpdateChecker.evaluateTestReleaseUpdate(releases, "3TEST")
+        assertTrue(forV3 is UpdateCheckResult.UpdateAvailable)
+        val info = (forV3 as UpdateCheckResult.UpdateAvailable).info
+        assertEquals("3.5TEST", info.versionName)
+        assertEquals("v3.5TEST", info.tagName)
+        assertEquals("https://example.com/kazhdyy-v3.5TEST.apk", info.apkDownloadUrl)
+
+        val forV35 = AppUpdateChecker.evaluateTestReleaseUpdate(releases, "3.5TEST")
+        assertTrue(forV35 is UpdateCheckResult.UpToDateTestBuild)
+        assertEquals("3.5TEST", (forV35 as UpdateCheckResult.UpToDateTestBuild).currentVersionName)
+    }
 }
