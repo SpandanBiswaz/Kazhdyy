@@ -260,6 +260,26 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 
 ---
 
+## v4.5TEST Full Firetheme Sprite Sheet Icon Overhaul (2026-12-23)
+### Changes Made
+1. **Sprite Sheet Slicing & Normalization (`res/drawable-nodpi/`):**
+   - Sliced all 13 RGBA sprite sheets from `assets/firetheme/` using alpha-projection segmentation (`method=['proj']` on 100% of rows/cols) after masking out the tiny Gemini sparkle watermark in the bottom-right corner.
+   - Normalized all 84 icons to crisp `128×128` transparent RGBA PNGs (trimmed and fitted inside `116×116` with `LANCZOS` resampling + PNG optimize) to stay strictly under the `< 100 MB` RAM budget on 2–4 GB smartboards.
+   - Verified visually via contact sheet (`scratch/verify_sheet.png`): zero clipped edges, zero corner sparkles, uniform alignment.
+2. **Dynamic Wiring (`DrawableIconMap.kt`, `FireDockTheme.kt`, `WhiteboardScreen.kt`):**
+   - `DrawableIconMap.kt`: Switched all 5 pen styles (`standardPen`, `fountainPen`, `bulletMarker`, `highlighter`, `magicPen`) to `ic_pen_normal_*`, `ic_pen_fountain_*`, `ic_pen_marker_*`, `ic_pen_highlighter_*`, `ic_pen_magic_*`, and added `shapeDrawableFor(BoardShapePreset)` mapping all 12 shapes.
+   - `FireDockTheme.kt`: Updated `SideSwapHandleButton` to render `ic_dock_swap_right` / `ic_dock_swap_left` at `16.dp`, `width = 24.dp`, `alpha = 0.45f`.
+   - `WhiteboardScreen.kt`: Wired all 6 `ic_opt_*` icons into `UtilityCornerDock` (and `ic_opt_unhide_eye` on Simple View restore pill); `ic_page_add`/`prev`/`next` into `PagesCornerDock`; dynamic pen/eraser/select-lasso + `ic_tool_shapes` + `ic_tool_pan` + `ic_action_undo`/`redo` into `CenterToolDock`; `ic_eraser_clear_all` into `RefEraserPopover`; and all 12 `ic_shape_*` icons into `RefShapesPopover`.
+3. **Invariants Preserved:** Preserved `v4.1TEST` ember-glow edge & rising ember sparks, far-outer-edge swap arrow placement, PDF zoom, zero-offset PDF writing, empty-page cleanup on Back, `README.md`, and `site/index.html`.
+   - Note: `ic_eraser_lasso.png` is sliced and bundled in `drawable-nodpi/`, not wired as a no-op button because `EraserStyle` currently supports `STROKE` and `PIXEL`.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 4m 5s`, 26 actionable tasks: 19 executed, 7 up-to-date).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 1m 40s`, 50 actionable tasks: 5 executed, 45 up-to-date).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v4.5TEST.apk`.
+
+---
+
 ## v4.1TEST Dock Ember Glow & Outer Swap Arrow Polish (2026-12-23)
 ### Changes Made
 1. **Replaced "White Fog" Flame Background (`FireDockTheme.kt`):**

@@ -2,6 +2,7 @@ package com.kazhdyy.whiteboard.ui.icons
 
 import androidx.annotation.DrawableRes
 import com.kazhdyy.whiteboard.R
+import com.kazhdyy.whiteboard.canvas.BoardShapePreset
 import com.kazhdyy.whiteboard.canvas.PenStyle
 
 /**
@@ -53,76 +54,92 @@ object DrawableIconMap {
 
     @DrawableRes
     fun standardPen(colorArgb: Long): Int = when (KazhdyyInkColors.colorKey(colorArgb)) {
-        "white" -> R.drawable.ic_pen_white
-        "black" -> R.drawable.ic_pen_black
-        "red" -> R.drawable.ic_pen_red
-        "orange" -> R.drawable.ic_pen_orange
-        "yellow" -> R.drawable.ic_pen_yellow
-        "green" -> R.drawable.ic_pen_green
-        "cyan" -> R.drawable.ic_pen_cyan
-        "blue" -> R.drawable.ic_pen_blue
-        "purple" -> R.drawable.ic_pen_purple
-        "pink" -> R.drawable.ic_pen_pink
-        else -> R.drawable.ic_pen_white
+        "white" -> R.drawable.ic_pen_normal_white
+        "black" -> R.drawable.ic_pen_normal_black
+        "red" -> R.drawable.ic_pen_normal_red
+        "orange" -> R.drawable.ic_pen_normal_orange
+        "yellow" -> R.drawable.ic_pen_normal_yellow
+        "green" -> R.drawable.ic_pen_normal_green
+        "cyan" -> R.drawable.ic_pen_normal_cyan
+        "blue" -> R.drawable.ic_pen_normal_blue
+        "purple" -> R.drawable.ic_pen_normal_purple
+        "pink" -> R.drawable.ic_pen_normal_pink
+        else -> R.drawable.ic_pen_normal_white
     }
 
     @DrawableRes
     fun fountainPen(colorArgb: Long): Int = when (KazhdyyInkColors.colorKey(colorArgb)) {
-        "white" -> R.drawable.ic_fountain_white
-        "black" -> R.drawable.ic_fountain_black
-        "red" -> R.drawable.ic_fountain_red
-        "orange" -> R.drawable.ic_fountain_orange
-        "yellow" -> R.drawable.ic_fountain_yellow
-        "green" -> R.drawable.ic_fountain_green
-        "cyan" -> R.drawable.ic_fountain_cyan
-        "blue" -> R.drawable.ic_fountain_blue
-        "purple" -> R.drawable.ic_fountain_purple
-        "pink" -> R.drawable.ic_fountain_pink
-        else -> R.drawable.ic_fountain_white
+        "white" -> R.drawable.ic_pen_fountain_white
+        "black" -> R.drawable.ic_pen_fountain_black
+        "red" -> R.drawable.ic_pen_fountain_red
+        "orange" -> R.drawable.ic_pen_fountain_orange
+        "yellow" -> R.drawable.ic_pen_fountain_yellow
+        "green" -> R.drawable.ic_pen_fountain_green
+        "cyan" -> R.drawable.ic_pen_fountain_cyan
+        "blue" -> R.drawable.ic_pen_fountain_blue
+        "purple" -> R.drawable.ic_pen_fountain_purple
+        "pink" -> R.drawable.ic_pen_fountain_pink
+        else -> R.drawable.ic_pen_fountain_white
     }
 
     @DrawableRes
     fun bulletMarker(colorArgb: Long): Int = when (KazhdyyInkColors.colorKey(colorArgb)) {
-        "white" -> R.drawable.ic_marker_white
-        "black" -> R.drawable.ic_marker_black
-        "red" -> R.drawable.ic_marker_red
-        "orange" -> R.drawable.ic_marker_orange
-        "yellow" -> R.drawable.ic_marker_yellow
-        "green" -> R.drawable.ic_marker_green
-        "cyan" -> R.drawable.ic_marker_cyan
-        "blue" -> R.drawable.ic_marker_blue
-        "purple" -> R.drawable.ic_marker_purple
-        "pink" -> R.drawable.ic_marker_pink
-        else -> R.drawable.ic_marker_white
+        "white" -> R.drawable.ic_pen_marker_white
+        "black" -> R.drawable.ic_pen_marker_black
+        "red" -> R.drawable.ic_pen_marker_red
+        "orange" -> R.drawable.ic_pen_marker_orange
+        "yellow" -> R.drawable.ic_pen_marker_yellow
+        "green" -> R.drawable.ic_pen_marker_green
+        "cyan" -> R.drawable.ic_pen_marker_cyan
+        "blue" -> R.drawable.ic_pen_marker_blue
+        "purple" -> R.drawable.ic_pen_marker_purple
+        "pink" -> R.drawable.ic_pen_marker_pink
+        else -> R.drawable.ic_pen_marker_white
     }
 
     @DrawableRes
     fun highlighter(colorArgb: Long): Int = when (KazhdyyInkColors.colorKey(colorArgb)) {
-        "white" -> R.drawable.ic_highlighter_white
-        "black" -> R.drawable.ic_highlighter_black
-        "red" -> R.drawable.ic_highlighter_red
-        "orange" -> R.drawable.ic_highlighter_orange
-        "yellow" -> R.drawable.ic_highlighter_yellow
-        "green" -> R.drawable.ic_highlighter_green
-        "cyan" -> R.drawable.ic_highlighter_cyan
-        "blue" -> R.drawable.ic_highlighter_blue
-        "purple" -> R.drawable.ic_highlighter_purple
-        "pink" -> R.drawable.ic_highlighter_pink
-        else -> R.drawable.ic_highlighter_yellow
+        "white" -> R.drawable.ic_pen_highlighter_white
+        "black" -> R.drawable.ic_pen_highlighter_black
+        "red" -> R.drawable.ic_pen_highlighter_red
+        "orange" -> R.drawable.ic_pen_highlighter_orange
+        "yellow" -> R.drawable.ic_pen_highlighter_yellow
+        "green" -> R.drawable.ic_pen_highlighter_green
+        "cyan" -> R.drawable.ic_pen_highlighter_cyan
+        "blue" -> R.drawable.ic_pen_highlighter_blue
+        "purple" -> R.drawable.ic_pen_highlighter_purple
+        "pink" -> R.drawable.ic_pen_highlighter_pink
+        else -> R.drawable.ic_pen_highlighter_yellow
     }
 
     @DrawableRes
     fun magicPen(colorArgb: Long): Int = when (KazhdyyInkColors.colorKey(colorArgb)) {
-        "white" -> R.drawable.ic_magic_white
-        "black" -> R.drawable.ic_magic_black
-        "red" -> R.drawable.ic_magic_red
-        "orange" -> R.drawable.ic_magic_orange
-        "yellow" -> R.drawable.ic_magic_yellow
-        "green" -> R.drawable.ic_magic_green
-        "cyan" -> R.drawable.ic_magic_cyan
-        "blue" -> R.drawable.ic_magic_blue
-        "purple" -> R.drawable.ic_magic_purple
-        "pink" -> R.drawable.ic_magic_pink
-        else -> R.drawable.ic_magic_red
+        "white" -> R.drawable.ic_pen_magic_white
+        "black" -> R.drawable.ic_pen_magic_black
+        "red" -> R.drawable.ic_pen_magic_red
+        "orange" -> R.drawable.ic_pen_magic_orange
+        "yellow" -> R.drawable.ic_pen_magic_yellow
+        "green" -> R.drawable.ic_pen_magic_green
+        "cyan" -> R.drawable.ic_pen_magic_cyan
+        "blue" -> R.drawable.ic_pen_magic_blue
+        "purple" -> R.drawable.ic_pen_magic_purple
+        "pink" -> R.drawable.ic_pen_magic_pink
+        else -> R.drawable.ic_pen_magic_red
+    }
+
+    @DrawableRes
+    fun shapeDrawableFor(preset: BoardShapePreset): Int = when (preset) {
+        BoardShapePreset.LINE -> R.drawable.ic_shape_line
+        BoardShapePreset.ARROW -> R.drawable.ic_shape_arrow
+        BoardShapePreset.CIRCLE, BoardShapePreset.SPHERE, BoardShapePreset.VENN -> R.drawable.ic_shape_circle
+        BoardShapePreset.OVAL -> R.drawable.ic_shape_oval
+        BoardShapePreset.SQUARE -> R.drawable.ic_shape_square
+        BoardShapePreset.RECTANGLE -> R.drawable.ic_shape_rectangle
+        BoardShapePreset.TRIANGLE -> R.drawable.ic_shape_triangle
+        BoardShapePreset.RIGHT_TRIANGLE -> R.drawable.ic_shape_right_triangle
+        BoardShapePreset.PENTAGON -> R.drawable.ic_shape_pentagon
+        BoardShapePreset.CUBOID, BoardShapePreset.PRISM -> R.drawable.ic_shape_cube
+        BoardShapePreset.CYLINDER -> R.drawable.ic_shape_cylinder
+        BoardShapePreset.CONE -> R.drawable.ic_shape_cone
     }
 }

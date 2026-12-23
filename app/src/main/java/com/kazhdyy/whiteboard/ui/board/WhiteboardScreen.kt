@@ -734,10 +734,11 @@ fun WhiteboardScreen(
                             flamePhase = flamePhase,
                             modifier = Modifier.size((32f * uiScale).dp),
                         )
-                        FireEyeClosedIcon(
-                            tint = Color.White,
-                            accent = FirePalette.Ember,
-                            modifier = Modifier.size((22f * uiScale).dp),
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_opt_unhide_eye),
+                            contentDescription = "Show UI",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size((26f * uiScale).dp),
                         )
                     }
                 }
@@ -1965,8 +1966,13 @@ private fun UtilityCornerDock(
                 accentColor = FirePalette.Ember,
                 sizeDp = btnDp,
                 onClick = onMenuClick,
-            ) { tint, accent, iconSize ->
-                FireMenuIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(id = R.drawable.ic_opt_menu),
+                    contentDescription = "Menu",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.70f),
+                )
             }
 
             FireDockIconButton(
@@ -1975,18 +1981,15 @@ private fun UtilityCornerDock(
                 accentColor = FirePalette.Amber,
                 sizeDp = btnDp,
                 onClick = onSimpleViewClick,
-            ) { tint, accent, iconSize ->
-                if (simpleViewEnabled) {
-                    Box(contentAlignment = Alignment.Center) {
-                        AnimatedFireBehindEye(
-                            flamePhase = flamePhase,
-                            modifier = Modifier.size(iconSize * 1.25f),
-                        )
-                        FireEyeClosedIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
-                    }
-                } else {
-                    FireEyeOpenIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
-                }
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(
+                        id = if (simpleViewEnabled) R.drawable.ic_opt_unhide_eye else R.drawable.ic_opt_hide_eye,
+                    ),
+                    contentDescription = if (simpleViewEnabled) "Show UI" else "Hide UI",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.72f),
+                )
             }
 
             FireDockIconButton(
@@ -1995,8 +1998,13 @@ private fun UtilityCornerDock(
                 accentColor = FirePalette.Ember,
                 sizeDp = btnDp,
                 onClick = onToolsClick,
-            ) { tint, accent, iconSize ->
-                FireWrenchHammerIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(id = R.drawable.ic_opt_tools),
+                    contentDescription = "Extra Tools",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.72f),
+                )
             }
 
             FireDockIconButton(
@@ -2005,8 +2013,13 @@ private fun UtilityCornerDock(
                 accentColor = FirePalette.Amber,
                 sizeDp = btnDp,
                 onClick = onContentClick,
-            ) { tint, accent, iconSize ->
-                FireContentIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(id = R.drawable.ic_opt_content),
+                    contentDescription = "Content & PDFs",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.72f),
+                )
             }
 
             FireDockIconButton(
@@ -2015,8 +2028,13 @@ private fun UtilityCornerDock(
                 accentColor = FirePalette.Ember,
                 sizeDp = btnDp,
                 onClick = onWebSearchClick,
-            ) { tint, accent, iconSize ->
-                FireWebSearchIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(id = R.drawable.ic_opt_web_search),
+                    contentDescription = "Web Search",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.72f),
+                )
             }
 
             if (showSwapButton && isDockSwapped) {
@@ -2224,9 +2242,11 @@ private fun PagesCornerDock(
                 onClick = onAddPage,
                 modifier = Modifier.size(btnSize),
             ) {
-                FirePlusIcon(
-                    accent = FirePalette.Amber,
-                    modifier = Modifier.size(iconSize),
+                Image(
+                    painter = painterResource(id = R.drawable.ic_page_add),
+                    contentDescription = "Add Page",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(iconSize * 1.05f),
                 )
             }
 
@@ -2242,9 +2262,12 @@ private fun PagesCornerDock(
                 enabled = currentPage > 1,
                 modifier = Modifier.size(btnSize),
             ) {
-                FireChevronLeftIcon(
-                    tint = if (currentPage > 1) FirePalette.WhiteInk else FirePalette.MutedInk,
-                    modifier = Modifier.size(iconSize),
+                Image(
+                    painter = painterResource(id = R.drawable.ic_page_prev),
+                    contentDescription = "Previous Page",
+                    contentScale = ContentScale.Fit,
+                    alpha = if (currentPage > 1) 1f else 0.35f,
+                    modifier = Modifier.size(iconSize * 1.05f),
                 )
             }
 
@@ -2281,9 +2304,12 @@ private fun PagesCornerDock(
                 enabled = currentPage < totalPages,
                 modifier = Modifier.size(btnSize),
             ) {
-                FireChevronRightIcon(
-                    tint = if (currentPage < totalPages) FirePalette.WhiteInk else FirePalette.MutedInk,
-                    modifier = Modifier.size(iconSize),
+                Image(
+                    painter = painterResource(id = R.drawable.ic_page_next),
+                    contentDescription = "Next Page",
+                    contentScale = ContentScale.Fit,
+                    alpha = if (currentPage < totalPages) 1f else 0.35f,
+                    modifier = Modifier.size(iconSize * 1.05f),
                 )
             }
 
@@ -2336,28 +2362,49 @@ private fun CenterToolDock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((if (compactDual) 3f else 4f * uiScale).dp),
         ) {
-            // 1. Pen Option (houses Pen, Marker, Fountain, Highlighter, Magic Pen)
+            // 1. Pen Option (dynamically swaps icon for active pen type + color)
             val inPenFamily = toolState.selectedTool == BoardTool.PEN ||
                 toolState.selectedTool == BoardTool.HIGHLIGHTER
+            val penDrawableRes = if (toolState.selectedTool == BoardTool.HIGHLIGHTER) {
+                DrawableIconMap.highlighter(toolState.selectedColorArgb)
+            } else {
+                DrawableIconMap.penIconFor(toolState.penStyle, toolState.selectedColorArgb)
+            }
             FireDockIconButton(
                 contentDescription = "Pen",
                 selected = (inPenFamily || penOpen) && !shapesOpen && !eraserOpen && !selectOpen,
                 accentColor = if (toolState.penStyle == PenStyle.LASER_POINTER) Color(0xFFEF4444) else effectiveInkAccent,
                 sizeDp = btnDp,
                 onClick = onPenClick,
-            ) { tint, accent, iconSize ->
-                FirePenIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(id = penDrawableRes),
+                    contentDescription = "Pen",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.74f),
+                )
             }
 
-            // 2. Eraser Option (houses Magic Erase / Normal Erase / Clear All Page)
+            // 2. Eraser Option (houses Stroke / Pixel / Clear Page)
             FireDockIconButton(
                 contentDescription = "Eraser",
                 selected = (toolState.selectedTool == BoardTool.ERASER || eraserOpen) && !shapesOpen,
                 accentColor = FirePalette.Amber,
                 sizeDp = btnDp,
                 onClick = onEraserClick,
-            ) { tint, accent, iconSize ->
-                FireEraserIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(
+                        id = if (toolState.eraserStyle == EraserStyle.STROKE) {
+                            R.drawable.ic_eraser_stroke
+                        } else {
+                            R.drawable.ic_eraser_pixel
+                        },
+                    ),
+                    contentDescription = "Eraser",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.72f),
+                )
             }
 
             // 3. Shapes Tool
@@ -2367,11 +2414,16 @@ private fun CenterToolDock(
                 accentColor = if (toolState.selectedTool == BoardTool.SHAPE) effectiveInkAccent else FirePalette.Amber,
                 sizeDp = btnDp,
                 onClick = onShapesClick,
-            ) { tint, accent, iconSize ->
-                FireShapesIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(id = R.drawable.ic_tool_shapes),
+                    contentDescription = "Shapes",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.72f),
+                )
             }
 
-            // 4. Select Tool
+            // 4. Select / Lasso Tool (dynamically matches active mode)
             val selectOnlyFamily = toolState.selectedTool == BoardTool.SELECT ||
                 toolState.selectedTool == BoardTool.LASSO
             FireDockIconButton(
@@ -2380,8 +2432,19 @@ private fun CenterToolDock(
                 accentColor = FirePalette.Ember,
                 sizeDp = btnDp,
                 onClick = onSelectPointerClick,
-            ) { tint, accent, iconSize ->
-                FireSelectIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(
+                        id = if (toolState.selectedTool == BoardTool.LASSO) {
+                            R.drawable.ic_tool_lasso
+                        } else {
+                            R.drawable.ic_tool_select
+                        },
+                    ),
+                    contentDescription = "Select / Lasso",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.72f),
+                )
             }
 
             // 5. Pan Tool
@@ -2391,8 +2454,13 @@ private fun CenterToolDock(
                 accentColor = FirePalette.Amber,
                 sizeDp = btnDp,
                 onClick = onPanClick,
-            ) { tint, accent, iconSize ->
-                FirePanIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            ) { _, _, _ ->
+                Image(
+                    painter = painterResource(id = R.drawable.ic_tool_pan),
+                    contentDescription = "Zoom / Pan",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(btnDp * 0.72f),
+                )
             }
 
             Box(
@@ -2409,9 +2477,12 @@ private fun CenterToolDock(
                 enabled = toolState.canUndo,
                 modifier = Modifier.size(undoDp),
             ) {
-                FireUndoIcon(
-                    tint = if (toolState.canUndo) FirePalette.WhiteInk else FirePalette.MutedInk,
-                    modifier = Modifier.size(iconUndoDp),
+                Image(
+                    painter = painterResource(id = R.drawable.ic_action_undo),
+                    contentDescription = "Undo",
+                    contentScale = ContentScale.Fit,
+                    alpha = if (toolState.canUndo) 1f else 0.35f,
+                    modifier = Modifier.size(iconUndoDp * 1.1f),
                 )
             }
 
@@ -2420,9 +2491,12 @@ private fun CenterToolDock(
                 enabled = toolState.canRedo,
                 modifier = Modifier.size(undoDp),
             ) {
-                FireRedoIcon(
-                    tint = if (toolState.canRedo) FirePalette.WhiteInk else FirePalette.MutedInk,
-                    modifier = Modifier.size(iconUndoDp),
+                Image(
+                    painter = painterResource(id = R.drawable.ic_action_redo),
+                    contentDescription = "Redo",
+                    contentScale = ContentScale.Fit,
+                    alpha = if (toolState.canRedo) 1f else 0.35f,
+                    modifier = Modifier.size(iconUndoDp * 1.1f),
                 )
             }
         }
@@ -3208,7 +3282,7 @@ private fun RefEraserPopover(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_clear_board),
+                            painter = painterResource(id = R.drawable.ic_eraser_clear_all),
                             contentDescription = "Clear Page",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.size(tileDp * 0.72f),
@@ -3279,7 +3353,7 @@ private fun RefShapesPopover(
     val dotCellDp = (28f * uiScale.coerceIn(0.9f, 1.25f)).dp
 
     PopoverCardShell(
-        headerIcon = iconForShapePreset(toolState.shapePreset),
+        headerDrawableRes = DrawableIconMap.shapeDrawableFor(toolState.shapePreset),
         previewColor = Color(toolState.selectedColorArgb),
         onClose = onClose,
     ) {
@@ -3348,11 +3422,10 @@ private fun RefShapesPopover(
                     for (shape in row1) {
                         val selected = toolState.selectedTool == BoardTool.SHAPE && toolState.shapePreset == shape
                         TactileDockIconButton(
-                            icon = iconForShapePreset(shape),
+                            drawableRes = DrawableIconMap.shapeDrawableFor(shape),
                             contentDescription = shape.label,
                             selected = selected,
                             accentColor = DockPalette.AccentBlue,
-                            iconTint = DockPalette.IconInk,
                             sizeDp = tileDp,
                             onClick = { onSelectShapeTool(shape) },
                         )
@@ -3372,18 +3445,13 @@ private fun RefShapesPopover(
                     for (shape in row2) {
                         val selected = toolState.selectedTool == BoardTool.SHAPE && toolState.shapePreset == shape
                         TactileDockIconButton(
-                            icon = iconForShapePreset(shape),
+                            drawableRes = DrawableIconMap.shapeDrawableFor(shape),
                             contentDescription = shape.label,
                             selected = selected,
                             accentColor = if (shape == BoardShapePreset.CUBOID || shape == BoardShapePreset.CYLINDER || shape == BoardShapePreset.CONE) {
                                 DockPalette.AccentIndigo
                             } else {
                                 DockPalette.AccentBlue
-                            },
-                            iconTint = if (shape == BoardShapePreset.CUBOID || shape == BoardShapePreset.CYLINDER || shape == BoardShapePreset.CONE) {
-                                DockPalette.AccentIndigo
-                            } else {
-                                DockPalette.IconInk
                             },
                             sizeDp = tileDp,
                             onClick = { onSelectShapeTool(shape) },

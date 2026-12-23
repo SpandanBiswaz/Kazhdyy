@@ -6,7 +6,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.kazhdyy.whiteboard.R
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -190,8 +194,8 @@ internal fun FireDockContainer(
 }
 
 /**
- * Narrow (~24.dp), ~60% transparent (alpha = 0.40f) side-swap handle button
- * with a clean arrow icon (→ sends dock right, ← sends dock left).
+ * Narrow (~24.dp), translucent (alpha = 0.45f) side-swap handle button
+ * with a clean Firetheme arrow drawable (→ sends dock right, ← sends dock left).
  */
 @Composable
 internal fun SideSwapHandleButton(
@@ -213,7 +217,7 @@ internal fun SideSwapHandleButton(
             .width(24.dp)
             .height(heightDp)
             .scale(scale)
-            .alpha(if (pressed) 0.78f else 0.40f)
+            .alpha(if (pressed) 0.85f else 0.45f)
             .clip(RoundedCornerShape(7.dp))
             .background(Color.White.copy(alpha = 0.08f))
             .clickable(
@@ -223,17 +227,14 @@ internal fun SideSwapHandleButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (sendRight) {
-            FireChevronRightIcon(
-                tint = FirePalette.WhiteInk,
-                modifier = Modifier.size(13.dp),
-            )
-        } else {
-            FireChevronLeftIcon(
-                tint = FirePalette.WhiteInk,
-                modifier = Modifier.size(13.dp),
-            )
-        }
+        Image(
+            painter = painterResource(
+                id = if (sendRight) R.drawable.ic_dock_swap_right else R.drawable.ic_dock_swap_left,
+            ),
+            contentDescription = if (sendRight) "Move dock right" else "Move dock left",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 

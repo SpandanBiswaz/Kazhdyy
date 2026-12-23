@@ -91,6 +91,17 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 ## v1.9
 - Baseline smartboard-optimized whiteboard release with atomic JSON persistence, 10-second dirty-flag auto-save, lazy PDF rendering, palm-to-erase, shape recognition, and dual-board mode.
 
+## v4.5TEST (test prerelease — hidden from public website)
+- **Complete Firetheme UI Icon Overhaul (`v4.2TEST`–`v4.5TEST`):** Sliced all 13 sprite sheets (84 transparent `128×128` PNG drawables in `res/drawable-nodpi/`, corner watermarks removed) and wired them cleanly across all docks and popovers:
+  - **50 Color-Swapping Pen Icons (`DrawableIconMap.kt`, `WhiteboardScreen.kt`):** Normal Pen, Marker, Fountain Pen, Highlighter, and Magic Pen × 10 colors (`white`, `black`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `purple`, `pink`). Both the Center Tool dock and Pen popover dynamically swap icons to match the active pen type and ink color.
+  - **Eraser Icons:** Replaced generic vectors with `ic_eraser_stroke`, `ic_eraser_pixel`, and `ic_eraser_clear_all` (plus `ic_eraser_lasso` drawable ready in `drawable-nodpi/`).
+  - **Shapes & QuickShape Icons:** Wired `ic_tool_shapes` on the Center Tool dock, `ic_quickshape` on the QuickShape toggle, and all 12 `ic_shape_*` icons (2D + 3D) inside the Shapes popover.
+  - **Select & Lasso Icons:** Updated `ic_tool_select` and `ic_tool_lasso`; the Center Tool dock dynamically swaps to match whichever mode is active.
+  - **Pan, Undo, Redo & Page Navigator Icons:** Wired `ic_tool_pan`, `ic_action_undo`, `ic_action_redo`, `ic_page_add`, `ic_page_prev`, `ic_page_next`, plus `ic_dock_swap_left` / `ic_dock_swap_right` on the far-outer-edge `SideSwapHandleButton` (`alpha = 0.45f`).
+  - **Options Dock Icons:** Wired all 6 options icons (`ic_opt_menu`, `ic_opt_hide_eye`, `ic_opt_unhide_eye`, `ic_opt_tools`, `ic_opt_content`, `ic_opt_web_search`), dynamically toggling between `ic_opt_hide_eye` and `ic_opt_unhide_eye` (also used on the floating Simple View restore pill).
+- Preserved the `v4.1TEST` deep `#14171D` dock ember-glow edge, rising ember sparks, far-outer-edge swap arrows, PDF zoom, zero-offset PDF writing, and empty-page cleanup on Back.
+- Bumped version to **`versionCode = 23`, `versionName = "4.5TEST"`**, APK **`kazhdyy-v4.5TEST.apk`**.
+
 ## v4.1TEST (test prerelease — hidden from public website)
 - **Removed "White Fog" Flame Wash (`FireDockTheme.kt`):** Replaced the hazy white sine-wave mist inside `FireDockContainer` with a crisp deep `#14171D` dock surface (~94% alpha), a thin `1.dp` border with a gently breathing ember-to-amber bottom accent (`#FF5722` → `#F59E0B` at 45–55% alpha), and 4 tiny rising ember sparks inside the bottom `10.dp`.
 - **Arrow Swap Handles on Far Outer Edges (`FireDockTheme.kt`, `WhiteboardScreen.kt`):** Replaced `"RHS"` / `"LHS"` text labels on `SideSwapHandleButton` with compact arrow icons (`→` sends dock right, `←` sends dock left) at `24.dp` width and `0.40f` alpha. Fixed placement so the left dock always puts `→` at its far-left start and the right dock always puts `←` at its far-right end (never on the inner side next to the center dock), keeping Page Navigator order `[+] [<] [1/1] [>]`.
