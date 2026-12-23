@@ -260,6 +260,27 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 
 ---
 
+## v4TEST Whiteboard Outer Visual Overhaul (2026-12-23)
+### Changes Made
+1. **Shared Animated White Flame Dock & Custom Fire Icons (`FireDockTheme.kt`):**
+   - Added `rememberFireAnimationPhase()` using a single `withFrameNanos` clock gated by `LifecycleEventObserver` (`ON_RESUME` / `ON_PAUSE` / `ON_STOP`) so zero CPU is used when backgrounded.
+   - Added `FireDockContainer` rendering two counter-phase low-height white flame `Canvas` wisps along the bottom edge at max `alpha = 0.35f` (~65% transparent) using pre-allocated `Path` objects (zero per-frame allocation, strictly `< 100 MB RAM`).
+   - Added crisp custom vector icons (`FireMenuIcon`, `FireEyeOpenIcon` with flame iris, `FireEyeClosedIcon` + `AnimatedFireBehindEye`, `FireWrenchHammerIcon`, `FireContentIcon`, `FireWebSearchIcon`, `FirePenIcon`, `FireEraserIcon`, `FireShapesIcon`, `FireSelectIcon`, `FirePanIcon`, `FireUndoIcon`, `FireRedoIcon`, `FirePlusIcon`, `FireChevronLeftIcon`, `FireChevronRightIcon`) and narrow `SideSwapHandleButton` (`alpha = 0.40f`, `22.dp` wide).
+2. **Minimal Top Bar & Swappable 3-Part Bottom Dock (`WhiteboardScreen.kt`):**
+   - Top-left: standard `ArrowBack` (`←`) + single-line ellipsized board title (`widthIn(max = 260.dp)`).
+   - Top-right: live `HH:mm` clock followed by the Save Status Dot (`#34D399` saved / `#FBBF24` dirty).
+   - Added `isDockSwapped: Boolean` swapping Dock 1 (Options) and Dock 3 (Page Navigator) between `BottomStart` and `BottomEnd` on tap of `RHS` / `LHS`; also aligns the Simple View restore pill (crossed-out Eye with animated fire behind it) to the Options dock side.
+   - Updated all 3 `CenterToolDock` call sites (single board + dual board left/right) to house **Pen** (with **Highlighter** now inside `RefPenPopover` alongside Standard, Marker, Fountain, and Magic Pen), **Eraser**, **Shapes**, **Select**, **Pan**, and **Undo / Redo**.
+   - Wired `onWebSearchClick` slot to a clean `"KazhBrowser coming soon"` snackbar placeholder.
+3. **Invariants Preserved:** Did NOT redesign inner popovers (only added the Highlighter tile into `RefPenPopover` so it remains reachable), did NOT touch `LazyPdfPageRenderer.kt`, `FloatingPdfWindow.kt`, `PdfInkOverlayView.kt`, empty-page cleanup on Back, 10s atomic auto-save, `README.md`, or `site/index.html`.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 3m 9s`, 26 actionable tasks).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 5m 59s`, 50 actionable tasks).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v4TEST.apk`.
+
+---
+
 ## v3.6TEST Glowing Typography, Persistent Dot Color Picker & Torn-Paper Polish (2026-12-22)
 ### Changes Made
 1. **Lightweight Glowing Text (`HomeScreen.kt`):** Added `textGlow(color, alpha, blurRadius)` returning a simple `Shadow` (no blur shaders/RenderEffect) applied selectively to headings (`NO WHITEBOARDS YET`, `Kazhdyy TEST`, `New Update Found`, `New Subject Whiteboard`, `CLASS X-C`, `90%+ IN BOARDS`), active filter pills, `CLASS X-C • 90%+` pill text, and each card's subject title + dot halo. Small body copy, timestamps, and release notes remain unblurred.

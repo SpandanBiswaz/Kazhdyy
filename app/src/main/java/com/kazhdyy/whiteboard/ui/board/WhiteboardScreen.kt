@@ -37,9 +37,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
@@ -83,6 +85,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -248,6 +251,8 @@ fun WhiteboardScreen(
     var showContentSheet by remember { mutableStateOf(false) }
     var showMenuPopover by remember { mutableStateOf(false) }
     var showPageNavigator by remember { mutableStateOf(false) }
+    var isDockSwapped by remember { mutableStateOf(false) }
+    val flamePhase by rememberFireAnimationPhase()
 
     LaunchedEffect(uiState.statusBannerMessage) {
         val msg = uiState.statusBannerMessage
@@ -606,41 +611,36 @@ fun WhiteboardScreen(
                 }
             }
 
-            // Top-Left Back Button (ic_back) — always visible in single mode
+            // Top-Left Back Button (←) + Board Name (single line with ellipsis)
             if (!uiState.dualModeEnabled && !uiState.simpleViewEnabled && !uiState.isLoading) {
-                PearlescentPillContainer(
-                    cornerRadius = (12f * uiScale.coerceIn(0.9f, 1.25f)).dp,
-                    shadowElevation = 10.dp,
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = 12.dp, top = 10.dp),
+                        .padding(start = 12.dp, top = 10.dp)
+                        .height((38f * uiScale.coerceIn(0.9f, 1.2f)).dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0C0E13).copy(alpha = 0.72f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .clickable(onClick = saveAndExit)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .height((38f * uiScale.coerceIn(0.9f, 1.2f)).dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = saveAndExit)
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_back),
-                                contentDescription = "Back to Home",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size((22f * uiScale.coerceIn(0.9f, 1.2f)).dp),
-                            )
-                            Text(
-                                text = uiState.title,
-                                fontSize = (13f * uiScale.coerceIn(0.9f, 1.15f)).sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back to Home",
+                        tint = FirePalette.WhiteInk,
+                        modifier = Modifier.size((20f * uiScale.coerceIn(0.9f, 1.2f)).dp),
+                    )
+                    Text(
+                        text = uiState.title,
+                        fontSize = (14f * uiScale.coerceIn(0.9f, 1.15f)).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = FirePalette.WhiteInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 260.dp),
+                    )
                 }
             }
 
@@ -711,27 +711,33 @@ fun WhiteboardScreen(
                     .padding(top = 12.dp, end = 16.dp),
             )
 
-            // Simple View Restore Pill
+            // Simple View Restore Pill — crossed-out Eye with animated fire behind it
             AnimatedVisibility(
                 visible = uiState.simpleViewEnabled && !uiState.isLoading,
                 enter = fadeIn() + scaleIn(initialScale = 0.85f),
                 exit = fadeOut() + scaleOut(targetScale = 0.85f),
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 12.dp),
+                    .align(if (isDockSwapped) Alignment.BottomEnd else Alignment.BottomStart)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
             ) {
-                PearlescentPillContainer(cornerRadius = 12.dp) {
+                FireDockContainer(
+                    cornerRadius = 12.dp,
+                    flamePhase = flamePhase,
+                ) {
                     Box(
                         modifier = Modifier
-                            .size((38f * uiScale).dp)
+                            .size((40f * uiScale).dp)
                             .clickable { vm.toggleSimpleView() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_simple_view_closed),
-                            contentDescription = "Exit Simple View",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size((24f * uiScale).dp),
+                        AnimatedFireBehindEye(
+                            flamePhase = flamePhase,
+                            modifier = Modifier.size((32f * uiScale).dp),
+                        )
+                        FireEyeClosedIcon(
+                            tint = Color.White,
+                            accent = FirePalette.Ember,
+                            modifier = Modifier.size((22f * uiScale).dp),
                         )
                     }
                 }
@@ -749,12 +755,16 @@ fun WhiteboardScreen(
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (!uiState.dualModeEnabled) {
-                        // A. Bottom-Left Utility Dock + Menu Popover
+                        // A. Options Dock (Default Left, Swaps with 3rd UI via RHS/LHS) + Menu Popover
                         Column(
                             modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(start = 12.dp, bottom = 10.dp),
-                            horizontalAlignment = Alignment.Start,
+                                .align(if (isDockSwapped) Alignment.BottomEnd else Alignment.BottomStart)
+                                .padding(
+                                    start = if (isDockSwapped) 0.dp else 12.dp,
+                                    end = if (isDockSwapped) 12.dp else 0.dp,
+                                    bottom = 10.dp,
+                                ),
+                            horizontalAlignment = if (isDockSwapped) Alignment.End else Alignment.Start,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             AnimatedVisibility(
@@ -824,10 +834,12 @@ fun WhiteboardScreen(
                             }
 
                             UtilityCornerDock(
-                                dualModeEnabled = false,
                                 simpleViewEnabled = uiState.simpleViewEnabled,
                                 menuOpen = showMenuPopover,
+                                isDockSwapped = isDockSwapped,
+                                flamePhase = flamePhase,
                                 uiScale = uiScale,
+                                onSwapSides = { isDockSwapped = !isDockSwapped },
                                 onMenuClick = {
                                     leftPopover = ActivePopover.NONE
                                     showMenuPopover = !showMenuPopover
@@ -844,9 +856,11 @@ fun WhiteboardScreen(
                                     closeAllPopovers()
                                     showContentSheet = true
                                 },
-                                onDualClick = {
+                                onWebSearchClick = {
                                     closeAllPopovers()
-                                    vm.toggleDualMode(canvasWidthPx)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("KazhBrowser coming soon")
+                                    }
                                 },
                             )
                         }
@@ -897,14 +911,17 @@ fun WhiteboardScreen(
 
                             CenterToolDock(
                                 toolState = uiState.leftToolState,
+                                penOpen = leftPopover == ActivePopover.PEN,
+                                eraserOpen = leftPopover == ActivePopover.ERASER,
                                 selectOpen = leftPopover == ActivePopover.SELECT,
                                 shapesOpen = leftPopover == ActivePopover.SHAPES,
+                                flamePhase = flamePhase,
                                 uiScale = uiScale,
                                 compactDual = false,
                                 onSelectPointerClick = {
                                     showMenuPopover = false
                                     val t = uiState.leftToolState.selectedTool
-                                    val inSelectFamily = t == BoardTool.SELECT || t == BoardTool.LASSO || t == BoardTool.PAN
+                                    val inSelectFamily = t == BoardTool.SELECT || t == BoardTool.LASSO
                                     if (inSelectFamily) {
                                         leftPopover = if (leftPopover == ActivePopover.SELECT) ActivePopover.NONE else ActivePopover.SELECT
                                     } else {
@@ -914,19 +931,12 @@ fun WhiteboardScreen(
                                 },
                                 onPenClick = {
                                     showMenuPopover = false
-                                    if (uiState.leftToolState.selectedTool == BoardTool.PEN) {
+                                    val inPenFamily = uiState.leftToolState.selectedTool == BoardTool.PEN ||
+                                        uiState.leftToolState.selectedTool == BoardTool.HIGHLIGHTER
+                                    if (inPenFamily) {
                                         leftPopover = if (leftPopover == ActivePopover.PEN) ActivePopover.NONE else ActivePopover.PEN
                                     } else {
                                         vm.leftController.selectTool(BoardTool.PEN)
-                                        leftPopover = ActivePopover.NONE
-                                    }
-                                },
-                                onHighlighterClick = {
-                                    showMenuPopover = false
-                                    if (uiState.leftToolState.selectedTool == BoardTool.HIGHLIGHTER) {
-                                        leftPopover = if (leftPopover == ActivePopover.HIGHLIGHTER) ActivePopover.NONE else ActivePopover.HIGHLIGHTER
-                                    } else {
-                                        vm.leftController.selectTool(BoardTool.HIGHLIGHTER)
                                         leftPopover = ActivePopover.NONE
                                     }
                                 },
@@ -968,12 +978,16 @@ fun WhiteboardScreen(
                             )
                         }
 
-                        // C. Bottom-Right Pages Dock + Floating Page Navigator Panel
+                        // C. Page Navigator Dock (Default Right, Swaps with 1st UI via LHS/RHS) + Floating Page Navigator Panel
                         Column(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 12.dp, bottom = 10.dp),
-                            horizontalAlignment = Alignment.End,
+                                .align(if (isDockSwapped) Alignment.BottomStart else Alignment.BottomEnd)
+                                .padding(
+                                    start = if (isDockSwapped) 12.dp else 0.dp,
+                                    end = if (isDockSwapped) 0.dp else 12.dp,
+                                    bottom = 10.dp,
+                                ),
+                            horizontalAlignment = if (isDockSwapped) Alignment.Start else Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             PageNavigatorPanel(
@@ -994,7 +1008,11 @@ fun WhiteboardScreen(
                             PagesCornerDock(
                                 currentPage = uiState.currentPageIndex + 1,
                                 totalPages = uiState.pageCount,
+                                isDockSwapped = isDockSwapped,
+                                showSwapButton = true,
+                                flamePhase = flamePhase,
                                 uiScale = uiScale,
+                                onSwapSides = { isDockSwapped = !isDockSwapped },
                                 onAddPage = { vm.addAndSwitchToNewPage() },
                                 onPrevious = { vm.previousPage() },
                                 onNext = { vm.nextPage() },
@@ -1042,10 +1060,13 @@ fun WhiteboardScreen(
                                 }
 
                                 UtilityCornerDock(
-                                    dualModeEnabled = true,
                                     simpleViewEnabled = uiState.simpleViewEnabled,
                                     menuOpen = showMenuPopover,
+                                    isDockSwapped = false,
+                                    showSwapButton = false,
+                                    flamePhase = flamePhase,
                                     uiScale = uiScale,
+                                    onSwapSides = {},
                                     onMenuClick = {
                                         leftPopover = ActivePopover.NONE
                                         rightPopover = ActivePopover.NONE
@@ -1063,9 +1084,11 @@ fun WhiteboardScreen(
                                         closeAllPopovers()
                                         showContentSheet = true
                                     },
-                                    onDualClick = {
+                                    onWebSearchClick = {
                                         closeAllPopovers()
-                                        vm.toggleDualMode(canvasWidthPx)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("KazhBrowser coming soon")
+                                        }
                                     },
                                 )
                             }
@@ -1148,7 +1171,11 @@ fun WhiteboardScreen(
                             PagesCornerDock(
                                 currentPage = uiState.currentPageIndex + 1,
                                 totalPages = uiState.pageCount,
+                                isDockSwapped = false,
+                                showSwapButton = false,
+                                flamePhase = flamePhase,
                                 uiScale = uiScale,
+                                onSwapSides = {},
                                 onAddPage = { vm.addAndSwitchToNewPage() },
                                 onPrevious = { vm.previousPage() },
                                 onNext = { vm.nextPage() },
@@ -1228,15 +1255,18 @@ fun WhiteboardScreen(
 
                                 CenterToolDock(
                                     toolState = uiState.leftToolState,
+                                    penOpen = leftPopover == ActivePopover.PEN,
+                                    eraserOpen = leftPopover == ActivePopover.ERASER,
                                     selectOpen = leftPopover == ActivePopover.SELECT,
                                     shapesOpen = leftPopover == ActivePopover.SHAPES,
+                                    flamePhase = flamePhase,
                                     uiScale = uiScale,
                                     compactDual = true,
                                     onSelectPointerClick = {
                                         lastTouchedRightPane = false
                                         showMenuPopover = false
                                         val t = uiState.leftToolState.selectedTool
-                                        val inSelectFamily = t == BoardTool.SELECT || t == BoardTool.LASSO || t == BoardTool.PAN
+                                        val inSelectFamily = t == BoardTool.SELECT || t == BoardTool.LASSO
                                         if (inSelectFamily) {
                                             leftPopover = if (leftPopover == ActivePopover.SELECT) ActivePopover.NONE else ActivePopover.SELECT
                                         } else {
@@ -1247,20 +1277,12 @@ fun WhiteboardScreen(
                                     onPenClick = {
                                         lastTouchedRightPane = false
                                         showMenuPopover = false
-                                        if (uiState.leftToolState.selectedTool == BoardTool.PEN) {
+                                        val inPenFamily = uiState.leftToolState.selectedTool == BoardTool.PEN ||
+                                            uiState.leftToolState.selectedTool == BoardTool.HIGHLIGHTER
+                                        if (inPenFamily) {
                                             leftPopover = if (leftPopover == ActivePopover.PEN) ActivePopover.NONE else ActivePopover.PEN
                                         } else {
                                             vm.leftController.selectTool(BoardTool.PEN)
-                                            leftPopover = ActivePopover.NONE
-                                        }
-                                    },
-                                    onHighlighterClick = {
-                                        lastTouchedRightPane = false
-                                        showMenuPopover = false
-                                        if (uiState.leftToolState.selectedTool == BoardTool.HIGHLIGHTER) {
-                                            leftPopover = if (leftPopover == ActivePopover.HIGHLIGHTER) ActivePopover.NONE else ActivePopover.HIGHLIGHTER
-                                        } else {
-                                            vm.leftController.selectTool(BoardTool.HIGHLIGHTER)
                                             leftPopover = ActivePopover.NONE
                                         }
                                     },
@@ -1347,15 +1369,18 @@ fun WhiteboardScreen(
 
                                 CenterToolDock(
                                     toolState = uiState.rightToolState,
+                                    penOpen = rightPopover == ActivePopover.PEN,
+                                    eraserOpen = rightPopover == ActivePopover.ERASER,
                                     selectOpen = rightPopover == ActivePopover.SELECT,
                                     shapesOpen = rightPopover == ActivePopover.SHAPES,
+                                    flamePhase = flamePhase,
                                     uiScale = uiScale,
                                     compactDual = true,
                                     onSelectPointerClick = {
                                         lastTouchedRightPane = true
                                         showMenuPopover = false
                                         val t = uiState.rightToolState.selectedTool
-                                        val inSelectFamily = t == BoardTool.SELECT || t == BoardTool.LASSO || t == BoardTool.PAN
+                                        val inSelectFamily = t == BoardTool.SELECT || t == BoardTool.LASSO
                                         if (inSelectFamily) {
                                             rightPopover = if (rightPopover == ActivePopover.SELECT) ActivePopover.NONE else ActivePopover.SELECT
                                         } else {
@@ -1366,20 +1391,12 @@ fun WhiteboardScreen(
                                     onPenClick = {
                                         lastTouchedRightPane = true
                                         showMenuPopover = false
-                                        if (uiState.rightToolState.selectedTool == BoardTool.PEN) {
+                                        val inPenFamily = uiState.rightToolState.selectedTool == BoardTool.PEN ||
+                                            uiState.rightToolState.selectedTool == BoardTool.HIGHLIGHTER
+                                        if (inPenFamily) {
                                             rightPopover = if (rightPopover == ActivePopover.PEN) ActivePopover.NONE else ActivePopover.PEN
                                         } else {
                                             vm.rightController.selectTool(BoardTool.PEN)
-                                            rightPopover = ActivePopover.NONE
-                                        }
-                                    },
-                                    onHighlighterClick = {
-                                        lastTouchedRightPane = true
-                                        showMenuPopover = false
-                                        if (uiState.rightToolState.selectedTool == BoardTool.HIGHLIGHTER) {
-                                            rightPopover = if (rightPopover == ActivePopover.HIGHLIGHTER) ActivePopover.NONE else ActivePopover.HIGHLIGHTER
-                                        } else {
-                                            vm.rightController.selectTool(BoardTool.HIGHLIGHTER)
                                             rightPopover = ActivePopover.NONE
                                         }
                                     },
@@ -1889,85 +1906,118 @@ private fun MinimalClockCorner(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        if (!simpleViewEnabled) {
-            Box(
-                modifier = Modifier
-                    .size((6f * uiScale.coerceIn(0.9f, 1.25f)).dp)
-                    .clip(CircleShape)
-                    .background(if (isDirty) Color(0xFFFBBF24) else Color(0xFF34D399)),
-            )
-        }
         Text(
             text = clockText,
             fontSize = (15f * uiScale.coerceIn(0.9f, 1.25f)).sp,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
         )
+        if (!simpleViewEnabled) {
+            Box(
+                modifier = Modifier
+                    .size((7f * uiScale.coerceIn(0.9f, 1.25f)).dp)
+                    .clip(CircleShape)
+                    .background(if (isDirty) Color(0xFFFBBF24) else Color(0xFF34D399)),
+            )
+        }
     }
 }
 
 @Composable
 private fun UtilityCornerDock(
-    dualModeEnabled: Boolean,
     simpleViewEnabled: Boolean,
     menuOpen: Boolean,
+    isDockSwapped: Boolean,
+    showSwapButton: Boolean = true,
+    flamePhase: Float,
     uiScale: Float,
+    onSwapSides: () -> Unit,
     onMenuClick: () -> Unit,
     onSimpleViewClick: () -> Unit,
     onToolsClick: () -> Unit,
     onContentClick: () -> Unit,
-    onDualClick: () -> Unit,
+    onWebSearchClick: () -> Unit,
 ) {
     val btnDp = (38f * uiScale).dp
 
-    PearlescentPillContainer(cornerRadius = (13f * uiScale.coerceIn(0.9f, 1.25f)).dp) {
+    FireDockContainer(
+        cornerRadius = (13f * uiScale.coerceIn(0.9f, 1.25f)).dp,
+        flamePhase = flamePhase,
+    ) {
         Row(
             modifier = Modifier.padding(horizontal = (6f * uiScale).dp, vertical = (5f * uiScale).dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((4f * uiScale).dp),
         ) {
-            TactileDockIconButton(
-                drawableRes = R.drawable.ic_menu,
+            if (showSwapButton) {
+                SideSwapHandleButton(
+                    label = if (isDockSwapped) "LHS" else "RHS",
+                    heightDp = btnDp * 0.88f,
+                    onClick = onSwapSides,
+                )
+            }
+
+            FireDockIconButton(
                 contentDescription = "Menu",
                 selected = menuOpen,
-                accentColor = DockPalette.AccentBlue,
+                accentColor = FirePalette.Ember,
                 sizeDp = btnDp,
                 onClick = onMenuClick,
-            )
-            TactileDockIconButton(
-                drawableRes = if (simpleViewEnabled) R.drawable.ic_simple_view_closed else R.drawable.ic_simple_view_open,
-                contentDescription = "Simple View",
+            ) { tint, accent, iconSize ->
+                FireMenuIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
+
+            FireDockIconButton(
+                contentDescription = "Hide/Unhide UI",
                 selected = simpleViewEnabled,
-                accentColor = DockPalette.AccentTeal,
+                accentColor = FirePalette.Amber,
                 sizeDp = btnDp,
                 onClick = onSimpleViewClick,
-            )
-            TactileDockIconButton(
-                drawableRes = R.drawable.ic_extra_tools,
-                contentDescription = "Tools",
+            ) { tint, accent, iconSize ->
+                if (simpleViewEnabled) {
+                    Box(contentAlignment = Alignment.Center) {
+                        AnimatedFireBehindEye(
+                            flamePhase = flamePhase,
+                            modifier = Modifier.size(iconSize * 1.25f),
+                        )
+                        FireEyeClosedIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+                    }
+                } else {
+                    FireEyeOpenIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+                }
+            }
+
+            FireDockIconButton(
+                contentDescription = "Extra Tools",
                 selected = false,
-                accentColor = DockPalette.AccentIndigo,
+                accentColor = FirePalette.Ember,
                 sizeDp = btnDp,
                 onClick = onToolsClick,
-            )
-            TactileDockIconButton(
-                drawableRes = R.drawable.ic_contents,
+            ) { tint, accent, iconSize ->
+                FireWrenchHammerIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
+
+            FireDockIconButton(
                 contentDescription = "Content & PDFs",
                 selected = false,
-                accentColor = DockPalette.AccentSky,
+                accentColor = FirePalette.Amber,
                 sizeDp = btnDp,
                 onClick = onContentClick,
-            )
-            TactileDockIconButton(
-                drawableRes = R.drawable.ic_dual_board,
-                contentDescription = "Dual Board",
-                selected = dualModeEnabled,
-                accentColor = DockPalette.AccentBlue,
+            ) { tint, accent, iconSize ->
+                FireContentIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
+
+            FireDockIconButton(
+                contentDescription = "Web Search",
+                selected = false,
+                accentColor = FirePalette.Ember,
                 sizeDp = btnDp,
-                onClick = onDualClick,
-            )
+                onClick = onWebSearchClick,
+            ) { tint, accent, iconSize ->
+                FireWebSearchIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
         }
     }
 }
@@ -2130,7 +2180,11 @@ private fun MenuRowItem(
 private fun PagesCornerDock(
     currentPage: Int,
     totalPages: Int,
+    isDockSwapped: Boolean,
+    showSwapButton: Boolean = true,
+    flamePhase: Float,
     uiScale: Float,
+    onSwapSides: () -> Unit,
     onAddPage: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -2138,14 +2192,15 @@ private fun PagesCornerDock(
     modifier: Modifier = Modifier,
 ) {
     val btnSize = (36f * uiScale).dp
-    val iconSize = (20f * uiScale).dp
+    val iconSize = (19f * uiScale).dp
 
-    PearlescentPillContainer(
+    FireDockContainer(
         cornerRadius = (13f * uiScale.coerceIn(0.9f, 1.25f)).dp,
+        flamePhase = flamePhase,
         modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = (6f * uiScale).dp, vertical = (4f * uiScale).dp),
+            modifier = Modifier.padding(horizontal = (6f * uiScale).dp, vertical = (5f * uiScale).dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((3f * uiScale).dp),
         ) {
@@ -2153,10 +2208,8 @@ private fun PagesCornerDock(
                 onClick = onAddPage,
                 modifier = Modifier.size(btnSize),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "New Page",
-                    tint = DockPalette.AccentBlue,
+                FirePlusIcon(
+                    accent = FirePalette.Amber,
                     modifier = Modifier.size(iconSize),
                 )
             }
@@ -2173,10 +2226,8 @@ private fun PagesCornerDock(
                 enabled = currentPage > 1,
                 modifier = Modifier.size(btnSize),
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Previous Page",
-                    tint = if (currentPage > 1) DockPalette.IconInk else DockPalette.IconMuted,
+                FireChevronLeftIcon(
+                    tint = if (currentPage > 1) FirePalette.WhiteInk else FirePalette.MutedInk,
                     modifier = Modifier.size(iconSize),
                 )
             }
@@ -2200,7 +2251,7 @@ private fun PagesCornerDock(
                         text = label,
                         fontSize = (12f * uiScale.coerceIn(0.95f, 1.25f)).sp,
                         fontWeight = FontWeight.Bold,
-                        color = DockPalette.IconInk,
+                        color = FirePalette.WhiteInk,
                         modifier = Modifier.padding(
                             horizontal = (9f * uiScale).dp,
                             vertical = (4f * uiScale).dp,
@@ -2214,11 +2265,17 @@ private fun PagesCornerDock(
                 enabled = currentPage < totalPages,
                 modifier = Modifier.size(btnSize),
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = "Next Page",
-                    tint = if (currentPage < totalPages) DockPalette.IconInk else DockPalette.IconMuted,
+                FireChevronRightIcon(
+                    tint = if (currentPage < totalPages) FirePalette.WhiteInk else FirePalette.MutedInk,
                     modifier = Modifier.size(iconSize),
+                )
+            }
+
+            if (showSwapButton) {
+                SideSwapHandleButton(
+                    label = if (isDockSwapped) "RHS" else "LHS",
+                    heightDp = btnSize * 0.90f,
+                    onClick = onSwapSides,
                 )
             }
         }
@@ -2228,13 +2285,15 @@ private fun PagesCornerDock(
 @Composable
 private fun CenterToolDock(
     toolState: PaneToolState,
+    penOpen: Boolean,
+    eraserOpen: Boolean,
     selectOpen: Boolean,
     shapesOpen: Boolean,
+    flamePhase: Float,
     uiScale: Float,
     compactDual: Boolean,
     onSelectPointerClick: () -> Unit,
     onPenClick: () -> Unit,
-    onHighlighterClick: () -> Unit,
     onEraserClick: () -> Unit,
     onShapesClick: () -> Unit,
     onPanClick: () -> Unit = {},
@@ -2247,9 +2306,12 @@ private fun CenterToolDock(
     val iconUndoDp = (rawBtn * 0.56f).dp
 
     val activeInkColor = Color(toolState.selectedColorArgb)
-    val effectiveInkAccent = if (activeInkColor == Color(0xFFF8FAFC)) DockPalette.AccentBlue else activeInkColor
+    val effectiveInkAccent = if (activeInkColor == Color(0xFFF8FAFC)) FirePalette.Ember else activeInkColor
 
-    PearlescentPillContainer(cornerRadius = (14f * uiScale.coerceIn(0.9f, 1.25f)).dp) {
+    FireDockContainer(
+        cornerRadius = (14f * uiScale.coerceIn(0.9f, 1.25f)).dp,
+        flamePhase = flamePhase,
+    ) {
         Row(
             modifier = Modifier.padding(
                 horizontal = (if (compactDual) 6f else 8f * uiScale).dp,
@@ -2258,72 +2320,64 @@ private fun CenterToolDock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((if (compactDual) 3f else 4f * uiScale).dp),
         ) {
-            // Unified Select / Lasso button (Pan now has its own dedicated mutually-exclusive dock button)
-            val selectOnlyFamily = toolState.selectedTool == BoardTool.SELECT ||
-                toolState.selectedTool == BoardTool.LASSO
-            val selectOnlyIconRes = when {
-                toolState.hasLassoSelection -> R.drawable.ic_tool_move
-                toolState.selectedTool == BoardTool.LASSO -> R.drawable.ic_tool_lasso
-                else -> R.drawable.ic_tool_select
-            }
-            TactileDockIconButton(
-                drawableRes = selectOnlyIconRes,
-                contentDescription = "Select / Lasso",
-                selected = (selectOnlyFamily || selectOpen) && !shapesOpen,
-                accentColor = DockPalette.AccentBlue,
-                sizeDp = btnDp,
-                onClick = onSelectPointerClick,
-            )
-
-            // Dedicated mutually-exclusive Zoom / Pan button
-            TactileDockIconButton(
-                drawableRes = R.drawable.ic_tool_pan,
-                contentDescription = "Zoom / Pan",
-                selected = toolState.selectedTool == BoardTool.PAN && !shapesOpen,
-                accentColor = DockPalette.AccentSky,
-                sizeDp = btnDp,
-                onClick = onPanClick,
-            )
-
-            TactileDockIconButton(
-                drawableRes = DrawableIconMap.penIconFor(toolState.penStyle, toolState.selectedColorArgb),
+            // 1. Pen Option (houses Pen, Marker, Fountain, Highlighter, Magic Pen)
+            val inPenFamily = toolState.selectedTool == BoardTool.PEN ||
+                toolState.selectedTool == BoardTool.HIGHLIGHTER
+            FireDockIconButton(
                 contentDescription = "Pen",
-                selected = toolState.selectedTool == BoardTool.PEN && !shapesOpen,
+                selected = (inPenFamily || penOpen) && !shapesOpen && !eraserOpen && !selectOpen,
                 accentColor = if (toolState.penStyle == PenStyle.LASER_POINTER) Color(0xFFEF4444) else effectiveInkAccent,
                 sizeDp = btnDp,
                 onClick = onPenClick,
-            )
+            ) { tint, accent, iconSize ->
+                FirePenIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
 
-            TactileDockIconButton(
-                drawableRes = DrawableIconMap.highlighter(toolState.selectedColorArgb),
-                contentDescription = "Highlighter",
-                selected = toolState.selectedTool == BoardTool.HIGHLIGHTER && !shapesOpen,
-                accentColor = effectiveInkAccent,
-                sizeDp = btnDp,
-                onClick = onHighlighterClick,
-            )
-
-            TactileDockIconButton(
-                drawableRes = if (toolState.eraserStyle == EraserStyle.STROKE) {
-                    R.drawable.ic_eraser_stroke
-                } else {
-                    R.drawable.ic_eraser_pixel
-                },
+            // 2. Eraser Option (houses Magic Erase / Normal Erase / Clear All Page)
+            FireDockIconButton(
                 contentDescription = "Eraser",
-                selected = toolState.selectedTool == BoardTool.ERASER && !shapesOpen,
-                accentColor = DockPalette.AccentSky,
+                selected = (toolState.selectedTool == BoardTool.ERASER || eraserOpen) && !shapesOpen,
+                accentColor = FirePalette.Amber,
                 sizeDp = btnDp,
                 onClick = onEraserClick,
-            )
+            ) { tint, accent, iconSize ->
+                FireEraserIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
 
-            TactileDockIconButton(
-                drawableRes = R.drawable.ic_quickshape,
+            // 3. Shapes Tool
+            FireDockIconButton(
                 contentDescription = "Shapes",
                 selected = toolState.selectedTool == BoardTool.SHAPE || shapesOpen,
-                accentColor = if (toolState.selectedTool == BoardTool.SHAPE) effectiveInkAccent else DockPalette.AccentAmber,
+                accentColor = if (toolState.selectedTool == BoardTool.SHAPE) effectiveInkAccent else FirePalette.Amber,
                 sizeDp = btnDp,
                 onClick = onShapesClick,
-            )
+            ) { tint, accent, iconSize ->
+                FireShapesIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
+
+            // 4. Select Tool
+            val selectOnlyFamily = toolState.selectedTool == BoardTool.SELECT ||
+                toolState.selectedTool == BoardTool.LASSO
+            FireDockIconButton(
+                contentDescription = "Select / Lasso",
+                selected = (selectOnlyFamily || selectOpen) && !shapesOpen,
+                accentColor = FirePalette.Ember,
+                sizeDp = btnDp,
+                onClick = onSelectPointerClick,
+            ) { tint, accent, iconSize ->
+                FireSelectIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
+
+            // 5. Pan Tool
+            FireDockIconButton(
+                contentDescription = "Zoom / Pan",
+                selected = toolState.selectedTool == BoardTool.PAN && !shapesOpen,
+                accentColor = FirePalette.Amber,
+                sizeDp = btnDp,
+                onClick = onPanClick,
+            ) { tint, accent, iconSize ->
+                FirePanIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
 
             Box(
                 modifier = Modifier
@@ -2333,16 +2387,14 @@ private fun CenterToolDock(
                     .background(DockPalette.Divider),
             )
 
+            // 6. Undo / Redo
             IconButton(
                 onClick = onUndo,
                 enabled = toolState.canUndo,
                 modifier = Modifier.size(undoDp),
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_undo),
-                    contentDescription = "Undo",
-                    contentScale = ContentScale.Fit,
-                    alpha = if (toolState.canUndo) 1f else 0.35f,
+                FireUndoIcon(
+                    tint = if (toolState.canUndo) FirePalette.WhiteInk else FirePalette.MutedInk,
                     modifier = Modifier.size(iconUndoDp),
                 )
             }
@@ -2352,11 +2404,8 @@ private fun CenterToolDock(
                 enabled = toolState.canRedo,
                 modifier = Modifier.size(undoDp),
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_redo),
-                    contentDescription = "Redo",
-                    contentScale = ContentScale.Fit,
-                    alpha = if (toolState.canRedo) 1f else 0.35f,
+                FireRedoIcon(
+                    tint = if (toolState.canRedo) FirePalette.WhiteInk else FirePalette.MutedInk,
                     modifier = Modifier.size(iconUndoDp),
                 )
             }
@@ -2503,6 +2552,7 @@ private fun PanePopoversHost(
                 gesturesEnabled = gesturesEnabled,
                 twoFingerZoomEnabled = twoFingerZoomEnabled,
                 uiScale = uiScale,
+                onSelectToolMode = onSelectToolMode,
                 onToggleMultiWrite = onToggleMultiWrite,
                 onToggleGestures = onToggleGestures,
                 onToggleTwoFingerZoom = onToggleTwoFingerZoom,
@@ -2816,6 +2866,7 @@ private fun RefPenPopover(
     gesturesEnabled: Boolean,
     twoFingerZoomEnabled: Boolean,
     uiScale: Float,
+    onSelectToolMode: (BoardTool) -> Unit,
     onToggleMultiWrite: (Boolean) -> Unit,
     onToggleGestures: (Boolean) -> Unit,
     onToggleTwoFingerZoom: (Boolean) -> Unit,
@@ -2873,7 +2924,7 @@ private fun RefPenPopover(
                         }
                     }
 
-                    // Only the 4 pen styles — each dynamically reflects the selected ink color
+                    // Pen styles row: Standard, Marker, Fountain, Highlighter, Magic Pen
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -2881,34 +2932,54 @@ private fun RefPenPopover(
                         TactileDockIconButton(
                             drawableRes = DrawableIconMap.standardPen(toolState.selectedColorArgb),
                             contentDescription = "Standard Pen",
-                            selected = toolState.penStyle == PenStyle.STANDARD,
+                            selected = toolState.selectedTool == BoardTool.PEN && toolState.penStyle == PenStyle.STANDARD,
                             accentColor = DockPalette.AccentBlue,
                             sizeDp = tileDp,
-                            onClick = { onSelectStyle(PenStyle.STANDARD) },
+                            onClick = {
+                                onSelectToolMode(BoardTool.PEN)
+                                onSelectStyle(PenStyle.STANDARD)
+                            },
                         )
                         TactileDockIconButton(
                             drawableRes = DrawableIconMap.bulletMarker(toolState.selectedColorArgb),
                             contentDescription = "Marker",
-                            selected = toolState.penStyle == PenStyle.MARKER,
+                            selected = toolState.selectedTool == BoardTool.PEN && toolState.penStyle == PenStyle.MARKER,
                             accentColor = DockPalette.AccentBlue,
                             sizeDp = tileDp,
-                            onClick = { onSelectStyle(PenStyle.MARKER) },
+                            onClick = {
+                                onSelectToolMode(BoardTool.PEN)
+                                onSelectStyle(PenStyle.MARKER)
+                            },
                         )
                         TactileDockIconButton(
                             drawableRes = DrawableIconMap.fountainPen(toolState.selectedColorArgb),
                             contentDescription = "Fountain Pen",
-                            selected = toolState.penStyle == PenStyle.FOUNTAIN,
+                            selected = toolState.selectedTool == BoardTool.PEN && toolState.penStyle == PenStyle.FOUNTAIN,
                             accentColor = DockPalette.AccentBlue,
                             sizeDp = tileDp,
-                            onClick = { onSelectStyle(PenStyle.FOUNTAIN) },
+                            onClick = {
+                                onSelectToolMode(BoardTool.PEN)
+                                onSelectStyle(PenStyle.FOUNTAIN)
+                            },
+                        )
+                        TactileDockIconButton(
+                            drawableRes = DrawableIconMap.highlighter(toolState.selectedColorArgb),
+                            contentDescription = "Highlighter",
+                            selected = toolState.selectedTool == BoardTool.HIGHLIGHTER,
+                            accentColor = DockPalette.AccentAmber,
+                            sizeDp = tileDp,
+                            onClick = { onSelectToolMode(BoardTool.HIGHLIGHTER) },
                         )
                         TactileDockIconButton(
                             drawableRes = DrawableIconMap.magicPen(toolState.selectedColorArgb),
                             contentDescription = "Magic Pen / Laser",
-                            selected = toolState.penStyle == PenStyle.LASER_POINTER,
+                            selected = toolState.selectedTool == BoardTool.PEN && toolState.penStyle == PenStyle.LASER_POINTER,
                             accentColor = Color(0xFFEF4444),
                             sizeDp = tileDp,
-                            onClick = { onSelectStyle(PenStyle.LASER_POINTER) },
+                            onClick = {
+                                onSelectToolMode(BoardTool.PEN)
+                                onSelectStyle(PenStyle.LASER_POINTER)
+                            },
                         )
                     }
                 }
