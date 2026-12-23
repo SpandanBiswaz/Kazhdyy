@@ -56,10 +56,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 internal object FirePalette {
-    val DockBgTop = Color(0xFF101319)
-    val DockBgBottom = Color(0xFF090B0F)
-    val DockBorder = Color.White.copy(alpha = 0.16f)
-    val DockBorderEmber = Color(0xFFFF6B2B).copy(alpha = 0.28f)
+    val DockBg = Color(0xFF14171D)
+    val DockBorder = Color.White.copy(alpha = 0.14f)
     val Ember = Color(0xFFFF5722)
     val Amber = Color(0xFFF59E0B)
     val WhiteInk = Color(0xFFF4F4F5)
@@ -110,8 +108,9 @@ internal fun rememberFireAnimationPhase(): State<Float> {
 }
 
 /**
- * Shared floating dock shell with a subtle, very low animated white flame background
- * (~65% transparent / alpha = 0.35f) along the bottom edge.
+ * Shared floating dock shell with a crisp deep #14171D surface (~94% alpha),
+ * a thin 1.dp border with a gently breathing ember-to-amber bottom accent,
+ * and tiny rising ember sparks inside the bottom 10.dp. No white fog/wash.
  */
 @Composable
 internal fun FireDockContainer(
@@ -122,110 +121,67 @@ internal fun FireDockContainer(
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val wispPath = remember { Path() }
-    val wispPath2 = remember { Path() }
-    val borderBrush = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.20f),
-                Color.White.copy(alpha = 0.11f),
-                Color(0xFFFF6B2B).copy(alpha = 0.24f),
-            ),
-        )
-    }
+    val breath = 0.5f + 0.5f * sin(flamePhase * 1.15f)
+    val emberBottomAlpha = 0.45f + 0.10f * breath // 0.45..0.55 subtle breathing glow
+    val borderBrush = Brush.verticalGradient(
+        0.0f to Color.White.copy(alpha = 0.13f),
+        0.65f to Color.White.copy(alpha = 0.08f),
+        1.0f to FirePalette.Ember.copy(alpha = emberBottomAlpha),
+    )
 
     Surface(
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(0.65.dp, borderBrush),
+        border = BorderStroke(1.dp, borderBrush),
         shadowElevation = shadowElevation,
         modifier = modifier,
     ) {
         Box(
             modifier = Modifier
                 .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            FirePalette.DockBgTop.copy(alpha = 0.94f),
-                            FirePalette.DockBgBottom.copy(alpha = 0.97f),
-                        ),
-                    ),
-                ),
+                .background(FirePalette.DockBg.copy(alpha = 0.94f)),
         ) {
-            // Subtle, low-height animated white flame wisps (~65% transparent => alpha ~0.35f max)
+            // Crisp bottom ember-to-amber edge accent + tiny rising ember sparks (bottom 10.dp only)
             Canvas(
-                modifier = Modifier
-                    .matchParentSize(),
+                modifier = Modifier.matchParentSize(),
             ) {
                 val w = size.width
                 val h = size.height
                 if (w <= 0f || h <= 0f) return@Canvas
 
-                // Primary low white flame wave along bottom edge
-                val baseH1 = (h * 0.26f).coerceAtMost(14.dp.toPx())
-                val steps = 16
-                val stepW = w / steps
-
-                wispPath.reset()
-                wispPath.moveTo(0f, h)
-                for (i in 0..steps) {
-                    val x = i * stepW
-                    val norm = x / w
-                    val sway = sin(norm * 10.5f + flamePhase * 1.4f) * 0.48f +
-                        sin(norm * 19.0f - flamePhase * 2.1f) * 0.30f +
-                        sin(norm * 5.2f + flamePhase * 0.9f) * 0.22f
-                    val y = h - (baseH1 * (0.45f + 0.55f * (sway * 0.5f + 0.5f)))
-                    if (i == 0) {
-                        wispPath.lineTo(x, y)
-                    } else {
-                        val prevX = (i - 1) * stepW
-                        val midX = (prevX + x) * 0.5f
-                        wispPath.quadraticTo(prevX, y, midX, y)
-                    }
-                }
-                wispPath.lineTo(w, h)
-                wispPath.close()
-
-                drawPath(
-                    path = wispPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.0f),
-                            Color.White.copy(alpha = 0.19f),
-                            Color.White.copy(alpha = 0.35f),
-                        ),
-                        startY = h - baseH1 * 1.35f,
-                        endY = h,
+                // Bottom accent hairline (#FF5722 -> #F59E0B)
+                val lineHeight = 1.5.dp.toPx()
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color.Transparent,
+                        0.15f to FirePalette.Ember.copy(alpha = emberBottomAlpha),
+                        0.50f to FirePalette.Amber.copy(alpha = emberBottomAlpha),
+                        0.85f to FirePalette.Ember.copy(alpha = emberBottomAlpha),
+                        1.0f to Color.Transparent,
                     ),
+                    topLeft = Offset(0f, h - lineHeight),
+                    size = Size(w, lineHeight),
                 )
 
-                // Secondary counter-phase low white flame lick for organic motion
-                val baseH2 = (h * 0.20f).coerceAtMost(11.dp.toPx())
-                wispPath2.reset()
-                wispPath2.moveTo(0f, h)
-                for (i in 0..steps) {
-                    val x = i * stepW
-                    val norm = x / w
-                    val sway = sin(norm * 14.0f - flamePhase * 1.75f + 1.3f) * 0.55f +
-                        sin(norm * 7.5f + flamePhase * 1.15f) * 0.45f
-                    val y = h - (baseH2 * (0.35f + 0.65f * (sway * 0.5f + 0.5f)))
-                    wispPath2.lineTo(x, y)
+                // 4 tiny crisp rising ember sparks drifting inside the bottom 10.dp
+                val maxRise = 10.dp.toPx().coerceAtMost(h * 0.35f)
+                val sparkRadius = 0.85.dp.toPx() // ~1.7.dp diameter
+                val seeds = floatArrayOf(0.14f, 0.38f, 0.64f, 0.86f)
+                val speeds = floatArrayOf(0.32f, 0.41f, 0.27f, 0.37f)
+                val offsets = floatArrayOf(0.0f, 0.35f, 0.68f, 0.19f)
+                for (i in seeds.indices) {
+                    val raw = (flamePhase * speeds[i] + offsets[i]) % 1f
+                    val progress = if (raw < 0f) raw + 1f else raw
+                    val cx = w * seeds[i] + sin(flamePhase * 1.3f + i * 2.1f) * 3.dp.toPx()
+                    val cy = h - 1.5.dp.toPx() - progress * maxRise
+                    val sparkAlpha = sin(progress * PI.toFloat()).coerceIn(0f, 1f) * 0.62f
+                    val sparkColor = if (i % 2 == 0) FirePalette.Ember else FirePalette.Amber
+                    drawCircle(
+                        color = sparkColor.copy(alpha = sparkAlpha),
+                        radius = sparkRadius,
+                        center = Offset(cx, cy),
+                    )
                 }
-                wispPath2.lineTo(w, h)
-                wispPath2.close()
-
-                drawPath(
-                    path = wispPath2,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.0f),
-                            Color.White.copy(alpha = 0.28f),
-                        ),
-                        startY = h - baseH2 * 1.25f,
-                        endY = h,
-                    ),
-                )
             }
 
             content()
@@ -234,11 +190,12 @@ internal fun FireDockContainer(
 }
 
 /**
- * Narrow, ~60% transparent (alpha = 0.40f) side-swap button for Dock 1 (RHS) and Dock 3 (LHS).
+ * Narrow (~24.dp), ~60% transparent (alpha = 0.40f) side-swap handle button
+ * with a clean arrow icon (→ sends dock right, ← sends dock left).
  */
 @Composable
 internal fun SideSwapHandleButton(
-    label: String,
+    sendRight: Boolean,
     heightDp: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -253,10 +210,10 @@ internal fun SideSwapHandleButton(
 
     Box(
         modifier = modifier
-            .width(22.dp)
+            .width(24.dp)
             .height(heightDp)
             .scale(scale)
-            .alpha(if (pressed) 0.72f else 0.40f)
+            .alpha(if (pressed) 0.78f else 0.40f)
             .clip(RoundedCornerShape(7.dp))
             .background(Color.White.copy(alpha = 0.08f))
             .clickable(
@@ -266,15 +223,17 @@ internal fun SideSwapHandleButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            fontSize = 8.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.2).sp,
-            lineHeight = 9.sp,
-            color = FirePalette.WhiteInk,
-            maxLines = 1,
-        )
+        if (sendRight) {
+            FireChevronRightIcon(
+                tint = FirePalette.WhiteInk,
+                modifier = Modifier.size(13.dp),
+            )
+        } else {
+            FireChevronLeftIcon(
+                tint = FirePalette.WhiteInk,
+                modifier = Modifier.size(13.dp),
+            )
+        }
     }
 }
 
@@ -517,7 +476,7 @@ internal fun FireWrenchHammerIcon(tint: Color, accent: Color, modifier: Modifier
             style = Stroke(width = sw * 0.9f),
         )
         drawCircle(
-            color = FirePalette.DockBgTop,
+            color = FirePalette.DockBg,
             radius = w * 0.06f,
             center = Offset(w * 0.83f, h * 0.17f),
         )

@@ -91,6 +91,11 @@ User-facing release notes and major milestones for Kazhdyy (`com.kazhdyy.whitebo
 ## v1.9
 - Baseline smartboard-optimized whiteboard release with atomic JSON persistence, 10-second dirty-flag auto-save, lazy PDF rendering, palm-to-erase, shape recognition, and dual-board mode.
 
+## v4.1TEST (test prerelease — hidden from public website)
+- **Removed "White Fog" Flame Wash (`FireDockTheme.kt`):** Replaced the hazy white sine-wave mist inside `FireDockContainer` with a crisp deep `#14171D` dock surface (~94% alpha), a thin `1.dp` border with a gently breathing ember-to-amber bottom accent (`#FF5722` → `#F59E0B` at 45–55% alpha), and 4 tiny rising ember sparks inside the bottom `10.dp`.
+- **Arrow Swap Handles on Far Outer Edges (`FireDockTheme.kt`, `WhiteboardScreen.kt`):** Replaced `"RHS"` / `"LHS"` text labels on `SideSwapHandleButton` with compact arrow icons (`→` sends dock right, `←` sends dock left) at `24.dp` width and `0.40f` alpha. Fixed placement so the left dock always puts `→` at its far-left start and the right dock always puts `←` at its far-right end (never on the inner side next to the center dock), keeping Page Navigator order `[+] [<] [1/1] [>]`.
+- Bumped version to **`versionCode = 19`, `versionName = "4.1TEST"`**, APK **`kazhdyy-v4.1TEST.apk`**.
+
 ## v4TEST (test prerelease — hidden from public website)
 - **Minimal Top Bar (`WhiteboardScreen.kt`):** Clean left-aligned standard Back button (`←`) + single-line ellipsized Board Name, paired with a live device clock and trailing Save Status Dot (emerald green when saved, amber/orange when dirty/unsaved).
 - **Subtle Animated White Flame Docks (`FireDockTheme.kt`):** Added a low-height procedural Jetpack Compose `Canvas` white flame background (`alpha = 0.35f` / ~65% transparent) inside all 3 bottom floating dock containers, automatically paused via `LifecycleEventObserver` when backgrounded.

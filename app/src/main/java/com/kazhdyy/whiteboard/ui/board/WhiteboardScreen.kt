@@ -1951,9 +1951,9 @@ private fun UtilityCornerDock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((4f * uiScale).dp),
         ) {
-            if (showSwapButton) {
+            if (showSwapButton && !isDockSwapped) {
                 SideSwapHandleButton(
-                    label = if (isDockSwapped) "LHS" else "RHS",
+                    sendRight = true,
                     heightDp = btnDp * 0.88f,
                     onClick = onSwapSides,
                 )
@@ -2017,6 +2017,14 @@ private fun UtilityCornerDock(
                 onClick = onWebSearchClick,
             ) { tint, accent, iconSize ->
                 FireWebSearchIcon(tint = tint, accent = accent, modifier = Modifier.size(iconSize))
+            }
+
+            if (showSwapButton && isDockSwapped) {
+                SideSwapHandleButton(
+                    sendRight = false,
+                    heightDp = btnDp * 0.88f,
+                    onClick = onSwapSides,
+                )
             }
         }
     }
@@ -2204,6 +2212,14 @@ private fun PagesCornerDock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((3f * uiScale).dp),
         ) {
+            if (showSwapButton && isDockSwapped) {
+                SideSwapHandleButton(
+                    sendRight = true,
+                    heightDp = btnSize * 0.90f,
+                    onClick = onSwapSides,
+                )
+            }
+
             IconButton(
                 onClick = onAddPage,
                 modifier = Modifier.size(btnSize),
@@ -2271,9 +2287,9 @@ private fun PagesCornerDock(
                 )
             }
 
-            if (showSwapButton) {
+            if (showSwapButton && !isDockSwapped) {
                 SideSwapHandleButton(
-                    label = if (isDockSwapped) "RHS" else "LHS",
+                    sendRight = false,
                     heightDp = btnSize * 0.90f,
                     onClick = onSwapSides,
                 )

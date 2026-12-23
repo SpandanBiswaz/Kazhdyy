@@ -260,6 +260,25 @@ Personal technical journal for AI sessions working on Kazhdyy. Log root causes, 
 
 ---
 
+## v4.1TEST Dock Ember Glow & Outer Swap Arrow Polish (2026-12-23)
+### Changes Made
+1. **Replaced "White Fog" Flame Background (`FireDockTheme.kt`):**
+   - Removed the dual white sine-wave mist paths (`wispPath`, `wispPath2`) from `FireDockContainer`.
+   - Switched dock surface to deep `#14171D` at `0.94f` alpha with a `1.dp` vertical-gradient border ending in a gently breathing ember-to-amber bottom accent (`#FF5722` → `#F59E0B` at `0.45f..0.55f` alpha via `rememberFireAnimationPhase()`).
+   - Added 4 subtle rising ember spark dots (`~1.7.dp` diameter) drifting inside the bottom `10.dp` only with sine-based alpha fade — zero per-frame `Path` allocations and zero white haze.
+2. **Swap Handle Arrows & Far-Outer-Edge Placement (`FireDockTheme.kt`, `WhiteboardScreen.kt`):**
+   - Replaced `label: String` (`"RHS"` / `"LHS"`) on `SideSwapHandleButton` with `sendRight: Boolean` rendering `FireChevronRightIcon` / `FireChevronLeftIcon` at `13.dp` inside a `24.dp` wide, `alpha = 0.40f` handle.
+   - `UtilityCornerDock`: places `→` at start when `!isDockSwapped` (left) and `←` at end when `isDockSwapped` (right).
+   - `PagesCornerDock`: places `→` at start when `isDockSwapped` (left) and `←` at end when `!isDockSwapped` (right), keeping `[+] [<] [1/1] [>]` order intact.
+3. **Invariants Preserved:** Kept RAM strictly `< 100 MB`, did NOT touch `LazyPdfPageRenderer.kt`, `FloatingPdfWindow.kt`, `PdfInkOverlayView.kt`, empty-page cleanup on Back, `README.md`, or `site/index.html`.
+
+### Verification
+- `.\gradlew.bat compileDebugKotlin testDebugUnitTest --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 6m 26s`, 26 actionable tasks: 12 executed, 14 up-to-date).
+- `.\gradlew.bat assembleRelease --no-daemon` — **PASS** (`BUILD SUCCESSFUL in 9m 48s`, 50 actionable tasks: 19 executed, 31 up-to-date).
+- Copied `app\build\outputs\apk\release\app-release.apk` → `kazhdyy-v4.1TEST.apk`.
+
+---
+
 ## v4TEST Whiteboard Outer Visual Overhaul (2026-12-23)
 ### Changes Made
 1. **Shared Animated White Flame Dock & Custom Fire Icons (`FireDockTheme.kt`):**
